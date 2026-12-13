@@ -281,6 +281,41 @@ function paintItem(P, o, x, y, now) {
 // One square is 5 ft (22 px). People fill one square. Curses keep the original
 // Platform 04 art at 1×: never shrunk, never redrawn. A curse wider than its space
 // spills a little past the edges. A large curse can also take a 2 × 2 space (10 ft).
+// Fare Eater at one square. Same parts and colours as the Platform 04 original in
+// arena/actors.mjs (kind 'ticket'), laid out at Pocket proportions: about 17 × 14 px.
+export function smallFareEater(c, now) {
+  const { R, seg, disc } = pixels(c)
+  const dark = '#121123',
+    paper = '#ffefcc',
+    accent = '#ff9158',
+    t = now / 1000
+  for (const d of [-1, 1])
+    for (let j = -1; j <= 1; j++) {
+      const u = d * (7 + Math.round(Math.sin(j * 3 + t * 9))),
+        v = j * 4
+      seg(d * 3, 0, u, v - 2, dark, 2)
+      seg(u, v - 2, u + d, v + 1, dark)
+      R(u, v - 3, 1, 1, accent)
+    }
+  const y = Math.round(Math.sin(t * 9) * 0.6)
+  R(-6, y - 5, 12, 10, dark)
+  R(-5, y - 4, 10, 8, accent)
+  R(-4, y - 4, 8, 1, paper)
+  for (let i = -4; i <= 4; i += 2) R(i, y + 2, 1, 1, dark)
+  const blink = Math.sin(t * 2.7) < -0.93
+  disc(0, y - 0.5, 3.2, dark)
+  if (!blink) {
+    disc(0, y - 0.5, 2.3, paper)
+    R(Math.round(Math.sin(t)), y - 2, 1, 3, dark)
+  } else R(-2, y - 1, 5, 1, paper)
+  for (const d of [-1, 1]) seg(d * 3, y + 4, d * 1, y + 6, dark, 2)
+}
+
+// Squares a figure stands on. People and small curses take one; a large curse 2 × 2.
+const team = (a) => (a.curse ? '#ff6b7f' : a.id === 'b' ? '#7fe6da' : '#ffab6b')
+// Tags show for the selected figure, and for a moment after a figure is tapped.
+let selected = 'b'
+const shown = new Map()
 let grid = true
 function paintScene(canvas, s, now, art) {
   const c = canvas.getContext('2d')
@@ -352,6 +387,21 @@ function paintScene(canvas, s, now, art) {
     c.fill()
   }
   c.restore()
+  // A soft base marks the squares a figure stands on: a dark contact shadow and
+  // corner ticks in the figure's colour (brighter when selected).
+  function base(x, y, size, col, on) {
+    const half = (size * T) / 2
+    for (let i = 0; i < 3; i++)
+      R(x - half + 4 + i * 2, y + half - 5 + i, size * T - 8 - i * 4, 1, '#0a081477')
+    const a = on ? 'ff' : '88'
+    for (const i of [-1, 1])
+      for (const j of [-1, 1]) {
+        const cx = x + i * (half - 2),
+          cy = y + j * (half - 2)
+        R(cx - (i > 0 ? 3 : 0), cy, 4, 1, col + a)
+        R(cx, cy - (j > 0 ? 3 : 0), 1, 4, col + a)
+      }
+  }
   // 4. furniture and figures, back to front
   const drawables = []
   for (const o of s.objects) {
@@ -365,18 +415,22 @@ function paintScene(canvas, s, now, art) {
       z: 1,
       at: a.at,
       draw: (x, y) => {
-        for (let i = 0; i < 3; i++) R(x - 7 + i, y + 7 + i, 14 - i * 2, 1, '#0a081466')
+        base(x, y, 1, team(a), a.id === selected)
+        // Art may rise into the square behind (height) but never past the sides or
+        // the bottom of its own square.
+        c.save()
+        c.beginPath()
+        c.rect(x - T / 2, y - T * 1.5, T, T * 2)
+        c.clip()
         if (a.curse) {
-          // The original Platform 04 art at full size. Never shrunk: a curse larger
-          // than its square spills over the edges.
-          c.save()
-          c.translate(x, y - 2)
-          art.figure(c, 10, 0, now, 'Idle')
+          c.translate(x, y + 1)
+          smallFareEater(c, now)
           c.restore()
         } else {
           c.save()
           c.translate(x, y - 1)
           fieldAvatar(c, pocketPerson(a), 'Pocket', a.id === 'b' ? -Math.PI / 2 : Math.PI, now, {})
+          c.restore()
           c.restore()
         }
       },
@@ -391,8 +445,11 @@ function paintScene(canvas, s, now, art) {
       draw: () => {
         const cx = (k % s.width) * T + T,
           cy = Math.floor(k / s.width) * T + T
-        for (let i = 0; i < 4; i++) R(cx - 18 + i * 2, cy + 14 + i, 36 - i * 4, 1, '#0a081466')
+        base(cx, cy, 2, '#ff6b7f', selected === 'large')
         c.save()
+        c.beginPath()
+        c.rect(cx - T, cy - T * 2.5, T * 2, T * 3.5)
+        c.clip()
         c.translate(cx, cy - 1)
         art.figure(c, s.large.art, 0, now, 'Idle')
         c.restore()
@@ -474,14 +531,15 @@ function tags(c, s) {
     if (x < 0 || y < 0 || x >= AREA.w || y >= AREA.h) continue
     text(c, room.name.toUpperCase(), (x + 0.5) * T * SCALE, (y + 0.75) * T * SCALE, '#d9f2e9', 22)
   }
+  const now = performance.now()
   for (const a of Object.values(s.cast)) {
-    if (a.hidden) continue
+    if (a.hidden || (a.id !== selected && !(shown.get(a.id) > now))) continue
     const x = ((a.at % s.width) - AREA.x + 0.5) * T * SCALE,
       y = (Math.floor(a.at / s.width) - AREA.y) * T * SCALE - 14
     const col = a.curse ? '#ff7a8c' : a.id === 'b' ? '#86f0e3' : '#ffb27a'
     tag(c, a.curse ? 'CURSE' : a.name.toUpperCase(), col, x, y, a.hp / a.hpMax)
   }
-  if (s.large) {
+  if (s.large && (selected === 'large' || shown.get('large') > now)) {
     const k = s.large.corner
     tag(c, 'LARGE CURSE', '#ff7a8c', ((k % s.width) - AREA.x + 1) * T * SCALE, (Math.floor(k / s.width) - AREA.y) * T * SCALE - 26)
   }
@@ -594,7 +652,7 @@ export async function styleTest() {
   document.body.innerHTML = `<header><strong><span>▤</span> CNS</strong><b>Style test</b><nav><a href="/#field" target="_blank" rel="noopener">Earlier field study ↗</a><a href="/">DM table</a></nav></header>
   <div class="tests"><small>RECORDS · HALLWAY · THREE-QUARTER VIEW</small><h1>Same room, two looks</h1>
   <p>The live table today, and a style test built from the earlier builder's (Astra 6.3) field study and Breach 07 board. Walls show a front face, doors sit in the wall with a frame and handle, floors have planks and flagstones, and window and lamp light fall across the room. Nothing here changes the live table.</p>
-  <p>Scale: every square is 5 ft. People fill one square. Curses keep their original art at full size and are never shrunk, so a curse can spill a little past its square. A large curse can take a 2 × 2 space (10 ft). <button id="gridToggle">5 ft grid on</button></p>
+  <p>Scale: every square is 5 ft. The DM sets each curse's size: one square, 2 × 2 or 3 × 3. A one-square curse uses a small version of its own design. Art can rise into the square behind it but never spills sideways or down, and corner ticks mark each figure's squares. Only the selected figure (Avery) shows a name tag. Tap any other figure to see its tag for a moment. <button id="gridToggle">5 ft grid on</button></p>
   <div class="pair"><figure><figcaption>Live table now</figcaption><canvas id="now"></canvas></figure>
   <figure><figcaption>Style test</figcaption><canvas id="next"></canvas></figure></div>
   <h2>Health and CE bars</h2><canvas id="bars" width="840" height="170"></canvas></div>`
@@ -613,6 +671,17 @@ export async function styleTest() {
   }
   const native = Object.assign(document.createElement('canvas'), { width: AREA.w * T, height: AREA.h * T })
   bars(document.getElementById('bars'))
+  next.onclick = (e) => {
+    const r = next.getBoundingClientRect()
+    const cx = Math.floor(((e.clientX - r.left) / r.width) * AREA.w) + AREA.x,
+      cy = Math.floor(((e.clientY - r.top) / r.height) * AREA.h) + AREA.y
+    const k = cy * s.width + cx
+    const who = Object.values(s.cast).find((a) => !a.hidden && a.at === k)
+    const lk = s.large?.corner
+    const large = lk != null && [lk, lk + 1, lk + s.width, lk + s.width + 1].includes(k)
+    const id = who?.id ?? (large ? 'large' : null)
+    if (id) shown.set(id, performance.now() + 2500)
+  }
   document.getElementById('gridToggle').onclick = (e) => {
     grid = !grid
     e.target.textContent = grid ? '5 ft grid on' : '5 ft grid off'
