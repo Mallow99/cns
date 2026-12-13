@@ -1,0 +1,16 @@
+.env*
+*.sqlite*
+local/
+node_modules/
+coverage/
+*.log
+
+# Rendered media stays in the folder but out of git: movies, archives,
+# self-contained HTML players (with embedded movies) and full-size boards.
+*.mp4
+*.zip
+*.gif
+*.tgz
+*.bin
+/CNS-*.html
+/CNS-*.png

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CNS • Beam Clash / Storyboard 03</title>
+<style>
+*{box-sizing:border-box}body{background:#0d0e18;color:#f7f5ef;font:16px/1.45 system-ui;margin:0;--blue:#78eee8;--pink:#ff729d}
+main{width:min(1240px,94vw);margin:22px auto}header,nav,.cap,.foot{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header{margin-bottom:16px;border-bottom:1px solid #343549;padding-bottom:14px}h1,h2,p{margin:0}h1{font-size:clamp(23px,3vw,36px);letter-spacing:-1.5px}small,.code,.count{font: bold 13px Consolas,monospace;letter-spacing:.05em;color:var(--blue)}small{color:#aaaabf}header small{margin-left:auto}
+.layout{display:grid;grid-template-columns: minmax(0,1fr) 238px;gap:22px}
+#still{width:100%;display:block;image-rendering:pixelated;cursor:pointer;aspect-ratio:16/9}
+button{border:1px solid #3b3b52;background:#1b1c2b;color:inherit;font:bold 14px system-ui;cursor:pointer;border-radius:5px;padding:10px 15px}button:hover,button:focus-visible{border-color:var(--blue)}
+#play{background:var(--blue);color:#0d1121;min-width:90px}#score[aria-pressed=true]{color:var(--pink)}
+nav{gap:8px;margin:10px 0 20px}input{width:100%;accent-color:var(--pink);margin:12px 0 0;cursor:pointer}.count{margin-left:auto}
+.cap{gap:10px}h2{font-size:23px;letter-spacing:-.55px}#desc{margin:5px 0 16px;color:#d2d1e3}#num{color:var(--pink)}
+#rail{overflow:auto;max-height:min(80vh,780px);scrollbar-width:thin;scrollbar-color:#484b61 #151521}
+#rail button{display:grid;width:100%;grid-template-columns:80px 1fr;align-items:center;text-align:left;font-size:13px;gap:10px;background:none;border:1px solid transparent;padding:5px;margin-bottom:4px}
+#rail img{width:80px;image-rendering:pixelated}#rail span{display:block;font:12px Consolas,monospace;color:#a5a5bf}
+#rail button[aria-current=true]{background:#192932;border-color:var(--blue)}#rail button:hover{background:#26263c}
+.foot{border-top:1px solid #333445;padding-top:12px;margin-top:12px;justify-content:space-between;font-size:13px;color:#a2a2bc}
+@media(max-width:900px){.layout{display:block}#rail{display:flex;gap:6px}#rail button{flex:none;width:146px;display:block}#rail img{width:132px}.foot{gap:5px}header small{margin-left:0}}
+@media(max-width:600px){header{gap:8px}header small{width:100%}button{padding:9px 12px}.count{width:100%;margin:4px 0}main{margin-top:12px}.cap small{width:100%}h2{font-size:20px}}
+</style>
+<main>
+<header><div class="code">CNS &nbsp; / &nbsp; 02</div><h1>Beam Clash</h1><small>STORYBOARD 03 &nbsp; / &nbsp; 30 PANELS</small></header>
+<div class="layout"><section>
+<img id="still" alt=""><input type="range" min="0" max="840" value="0" id="scrub" aria-label="Storyboard frame">
+<nav><button id="play">▶ Play</button><button aria-label="Previous panel" id="prev">←</button><button aria-label="Next panel" id="next">→</button><button aria-pressed="true" id="score">♫ Score on</button><span class="count" id="clock"></span></nav>
+<div class="cap"><b id="num" class="code"></b><h2 id="title"></h2><small id="lens"></small></div>
+<p id="desc"></p>
+</section><aside id="rail" aria-label="Select a panel"></aside></div>
+<div class="foot"><span>Timed stills · Original chiptune · Brief high-contrast frame at 13.33 s</span><span>Space to play or pause · ← → to step</span></div>
+</main>
+<audio id="music" preload="auto" src="data:audio/mpeg;base64,MUSIC_DATA"></audio>
+<script>
+const panels=NOTES_JSON,imgs=BOARDS_JSON,el=id=>document.getElementById(id),audio=el('music')
+let index=-1,frame=0
+const buttons=panels.map(([start,title],i)=>{
+ const b=document.createElement('button')
+ b.innerHTML='<img alt="" src="'+imgs[i]+'"><div><span>'+String(i+1).padStart(2,'0')+' / '+(start/24).toFixed(2)+'s</span>'+title+'</div>'
+ b.onclick=()=>go(i);el('rail').append(b);return b
+})
+function draw(f){
+ frame=Math.max(0,Math.min(f,840));el('scrub').value=frame
+ el('clock').textContent=(frame/24).toFixed(2)+' / 35.00 s'
+ const n=panels.findLastIndex(p=>p[0]<=frame)
+ if(n===index)return
+ index=n
+ buttons.forEach((b,i)=>b.setAttribute('aria-current',String(i===index)))
+ const rail=el('rail'),current=buttons[index]
+ if(rail.scrollWidth>rail.clientWidth)rail.scrollLeft=current.offsetLeft-rail.offsetLeft-12
+ else rail.scrollTop=current.offsetTop-rail.offsetTop-rail.clientHeight*.3
+ const [start,title,lens,desc]=panels[index]
+ el('still').src=imgs[index];el('still').alt=desc
+ el('title').textContent=title;el('lens').textContent=lens.toUpperCase()
+ el('desc').textContent=desc;el('num').textContent=String(index+1).padStart(2,'0')
+}
+function seek(f){audio.pause();audio.currentTime=f/24;draw(f)}
+function go(i){seek(panels[Math.max(0,Math.min(29,i))][0])}
+function toggle(){if(!audio.paused){audio.pause();return}if(frame>=840)seek(0);audio.play()}
+function tick(){if(!audio.paused){draw(Math.floor(audio.currentTime*24));requestAnimationFrame(tick)}}
+audio.onplay=()=>{el('play').textContent='Ⅱ Pause';tick()}
+audio.onpause=()=>el('play').textContent='▶ Play'
+audio.onended=()=>{draw(840);el('play').textContent='↻ Replay'}
+el('play').onclick=el('still').onclick=toggle
+el('scrub').oninput=e=>seek(+e.target.value)
+el('next').onclick=()=>go(index+1);el('prev').onclick=()=>go(index-1)
+el('score').onclick=()=>{audio.muted=!audio.muted;el('score').textContent=audio.muted?'♫ Score off':'♫ Score on';el('score').setAttribute('aria-pressed',String(!audio.muted))}
+window.onkeydown=e=>{if(e.code==='Space'){e.preventDefault();toggle()}else if(['ArrowLeft','ArrowRight'].includes(e.code)){e.preventDefault();go(index+(e.code==='ArrowLeft'?-1:1))}}
+draw(0)
+</script></html>
+

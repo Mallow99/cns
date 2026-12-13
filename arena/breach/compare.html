@@ -1,0 +1,14 @@
+<style>
+main{width:min(1280px,96vw,calc((100dvh - 285px)*1.778))}
+.cuts{margin:0 0 12px;gap:6px}
+.cuts button{display:flex;align-items:center;gap:12px;padding:9px 12px}
+.cuts button span{color:inherit;font-size:11px;letter-spacing:0}
+.cuts button b{font-size:12px;border:1px solid;border-radius:4px;padding:1px 5px}
+.cuts button[aria-pressed=true]{background:#f5bf87;border-color:#f5bf87}
+@media(max-width:760px){.cuts button{gap:6px}.cuts button span{display:none}main{min-width:94vw}}
+</style>
+<nav class="cuts" aria-label="Launch comparison">
+  <button id="chase" aria-pressed="true"><b>1</b> Chase <span>2.00 s</span></button>
+  <button id="snap" aria-pressed="false"><b>2</b> Blitz <span>0.90 s</span></button>
+  <button class="push" id="again">Replay from lean</button>
+</nav>

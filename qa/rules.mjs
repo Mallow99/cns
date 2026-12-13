@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict'
+export default async function ({ page: p, stage, shot, sleep, ctx, url }) {
+  const click = (q) => p.click(q)
+  const btn = (name, parent = 'body') => p.locator(parent).getByRole('button', { name, exact: true }).click()
+  const see = async (q, t) =>
+    assert.ok((await p.innerText(q)).includes(t), t + ' missing in ' + (await p.innerText(q)))
+  const sq = async (x, y) => {
+    const b = await p.locator('#board').boundingBox()
+    await p.mouse.click(b.x + ((x + 0.5) * b.width) / 23, b.y + ((y + 0.5) * b.height) / 15)
+  }
+  const wait = async () => {
+    await p.waitForSelector('aside:not([inert])')
+    await sleep(75)
+  }
+  const approve = async () => {
+    await click('#approve')
+    await wait()
+  }
+  try {
+    await p.fill('#words', 'Trip Avery with a moving shadow')
+    await click('#manual')
+    await p.selectOption('#form select', 'b')
+    await p.getByLabel('Check DC · optional').fill('12')
+    await p.getByLabel('Note on success').fill('Stumbled')
+    await click('#approve')
+    await click('#form summary')
+    await p.getByLabel('Posture on success').selectOption('down')
+    await p.getByLabel('Save shortcut').check()
+    await p.fill('fieldset input', '8')
+    await see('#summary', 'Check failed')
+    await approve()
+    assert.ok(!(await p.innerText('#cast')).includes('Stumbled'))
+    await btn('Trip Avery with a moving shadow')
+    await click('#approve')
+    await p.fill('fieldset input', '14')
+    await see('#summary', 'Check passed')
+    await shot('ruling')
+    await approve()
+    await see('#cast', 'Stumbled')
+    await see('#cast', 'Prone')
+    await see('#log', '14')
+    await click('#undo')
+    await click('#redo')
+    await see('#cast', 'Prone')
+    await click('#manual')
+    await p.getByLabel('Action', { exact: true }).fill('Douse the lights with a veil')
+    await p.selectOption('#form select', 'area')
+    await p.getByLabel('Note on success').fill('Veiled')
+    await click('#approve')
+    await sq(4, 7)
+    await see('#summary', 'Aki, Avery')
+    await approve()
+    assert.equal((await p.innerText('#cast')).split('Veiled').length, 3)
+    await sq(3, 6)
+    await wait()
+    await sq(3, 5)
+    await btn('Break wall')
+    await p.getByLabel('Physical check').fill('17')
+    await see('#summary', 'Viewing hole')
+    await approve()
+    await shot('peek', stage)
+    await click('#undo')
+    await btn('Break wall')
+    await p.selectOption('#form select', 'breach')
+    await approve()
+    await sq(3, 4)
+    await wait()
+    await see('#log', 'Breach')
+    await click('#initiative')
+    await p.locator('#form input').first().fill('14')
+    await p.locator('#form input').last().fill('9')
+    await approve()
+    await see('#mode', 'Combat')
+    await shot('combat')
+    await click('#end')
+    await see('#mode', 'Combat')
+    await click('#peace')
+    await p.fill('#words', 'Steady my breathing')
+    await click('#improv')
+    await see('#summary', 'Ready')
+    await click('#close')
+    const lab = await ctx.newPage()
+    await lab.goto(url + '/#visual-tests')
+    for (const name of ['Idle', 'Walk', 'Dodge', 'Throw', 'Punch']) {
+      await lab.getByRole('button', { name, exact: true }).click()
+      if (name !== 'Idle' && name !== 'Walk') await lab.click('#hit')
+    }
+    await shot('study', lab)
+    console.log(
+      'Manual, posture, area, shortcut, failure, success, undo, wall, initiative, local, and looks passed.',
+    )
+  } catch (e) {
+    await shot('problem')
+    console.log(await p.locator('body').innerText())
+    throw e
+  }
+}

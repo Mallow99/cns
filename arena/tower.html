@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CNS • The breach</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#090d17;color:#edf1f9;font:15px system-ui;display:grid;place-items:center;min-height:100dvh}main{width:min(1280px,96vw,calc((100dvh - 210px)*1.778));min-width:min(96vw,740px);padding:12px 0}
+header,nav,footer,.track{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{margin-bottom:12px}h1{font-size:21px;letter-spacing:-.5px;margin:0}small,output,span{font:12px monospace;letter-spacing:1px;color:#a3b2cc}small{color:#fbb674}.push{margin-left:auto}
+canvas{width:100%;display:block;background:black;image-rendering:pixelated;box-shadow:0 6px 32px #0007;touch-action:none}
+button,select{font:600 14px system-ui;cursor:pointer;border:1px solid #394459;border-radius:5px;padding:9px 13px;background:#161f30;color:inherit}button:hover,select:hover{border-color:#91ddd9}button:disabled{opacity:.38;cursor:default}button[aria-pressed=true],#go{color:#081524;background:#81ead9;border-color:#81ead9}#go{min-width:92px}#unlock{color:#ffd096;border-color:#edac66}
+.track{margin:12px 0}input{accent-color:#f8b574;flex:1;cursor:pointer;min-width:70px}footer{margin-top:12px;font-size:13px;color:#a6b3cb} [hidden]{display:none}
+</style>
+<main>
+<header><small>CNS &nbsp;/&nbsp; 02</small><h1>The breach</h1><span class="push">VIEW</span><select id="view" aria-label="Viewpoint"><option>Avery</option><option>Tower</option></select></header>
+<canvas width="640" height="360" aria-label="Interactive tower sequence"></canvas>
+<div class="track"><output id="stamp"></output><input id="seek" type="range" aria-label="Scene time" min="0" max="18.5" value="0" step=".01"><span id="beat"></span></div>
+<nav><button id="go">Play</button><button id="reset">Restart</button><button id="cue">Before impact</button><button id="inspect">Contact</button><button id="ward" aria-pressed="false">Shield off</button><button id="unlock" hidden>Unlock Avery</button><select id="speed" class="push" aria-label="Playback speed"><option value=".25">¼ speed</option><option value=".5">½ speed</option><option value="1" selected>1× speed</option></select></nav>
+<footer id="help"></footer>
+</main>
+<script>
+/*STRIDE*/
+</script>
+<script>
+/*SCENE*/
+</script>
+</html>

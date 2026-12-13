@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>CNS · Kōbe Annex</title>
+    <link rel="stylesheet" href="/arena/game.css" />
+    <script type="module" src="/arena/app.mjs"></script>
+  </head>
+  <body hidden>
+    <header>
+      <strong><span>▤</span> CNS</strong
+      ><button id="sessions" title="Floor plans and saves"><b id="scene">Kōbe Annex</b> ▾</button
+      ><small id="saved"></small>
+      <nav>
+        <a href="/#styles" target="_blank" rel="noopener">Looks ↗</a><button id="undo">↶ Undo</button
+        ><button id="redo">Redo</button><button id="replay">Replay</button
+        ><button id="curtain">Pause stage</button> <button id="preview">Player view</button
+        ><a href="/#stage" target="_blank" rel="noopener">Pop out ↗</a>
+      </nav>
+    </header>
+    <main>
+      <section>
+        <div class="strip">
+          <b id="mode"></b><span id="metric">5 ft / square</span>
+          <nav>
+            <select id="style" aria-label="Lighting">
+              <option value="lantern">Lantern</option>
+              <option value="morning">Daylight</option>
+              <option value="violet">After hours</option>
+            </select>
+            <button id="zoom">Close-up</button><button id="grid">Grid on</button
+            ><button id="place">DM place</button><button id="settings">Speed</button
+            ><button id="build">Build</button>
+          </nav>
+        </div>
+        <div id="tools" hidden>
+          <select id="brush" aria-label="Object or tool"></select
+          ><button id="room">Draw room</button><button id="figure">Add figure</button
+          ><button id="technique">Prepare move</button><button id="rename">Edit room</button
+          ><button id="finish">Done</button>
+        </div>
+        <div class="field">
+          <canvas id="board" aria-label="Tactical floor plan"></canvas><output id="notice" hidden></output>
+        </div>
+        <div class="strip" id="guide"></div>
+        <div id="actions"></div>
+        <div id="quick"></div>
+        <form id="idea">
+          <input
+            id="words"
+            aria-label="Describe an action"
+            placeholder="Describe an action or add DM guidance…"
+            maxlength="600"
+          /><button id="manual" type="button">Rule…</button
+          ><button id="improv" title="Free preset rules · Enter">Local</button
+          ><button class="gold" type="button" id="codex" title="Draft with your signed-in Codex plan">
+            Codex ↗</button
+          ><button
+            id="ask"
+            type="button"
+            title="Sends your action and visible scene details to OpenAI · metered"
+          >
+            API ↗
+          </button>
+        </form>
+      </section>
+      <aside>
+        <div class="sub" id="requests" hidden>
+          <small>Player requests</small>
+          <div id="requestList"></div>
+        </div>
+        <div class="strip">
+          <small id="order">Figures</small><button id="sheet">Edit</button
+          ><button class="gold" id="initiative">Roll initiative</button>
+        </div>
+        <div id="cast"></div>
+        <div id="turn">
+          <select id="bank" aria-label="Bank tokens"></select
+          ><button id="end">End turn →</button><button id="peace">End fight</button>
+        </div>
+        <div class="sub">
+          <small>Surroundings</small>
+          <div id="inspect"></div>
+        </div>
+        <div class="sub">
+          <small>Player visibility</small>
+          <div id="rooms"></div>
+          <div id="visibility"></div>
+        </div>
+        <div class="sub" id="seats">
+          <small>Player seats</small><select id="seatFor" aria-label="Character"></select
+          ><a id="seatLink" href="/play" target="_blank" rel="noopener">Open seat ↗</a>
+          <div id="seatRooms"></div>
+        </div>
+        <div class="sub">
+          <small>Session log</small><button id="reset">Reset floor</button>
+          <div id="log"></div>
+        </div>
+      </aside>
+    </main>
+    <dialog id="panel">
+      <button id="close" aria-label="Cancel">×</button><small id="kind"></small>
+      <h2 id="title"></h2>
+      <div id="form"></div>
+      <p id="summary"></p>
+      <div id="buttons">
+        <button id="reroll">Roll dice</button><button id="approve" class="gold">Approve</button>
+      </div>
+    </dialog>
+  </body>
+</html>
