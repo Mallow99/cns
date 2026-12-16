@@ -9,6 +9,7 @@ if (location.port === '4186' && (await fetch('/arena/plans.mjs')).status === 404
     await perspectives(location.hash === '#styles')
   else if (location.hash === '#visual-tests') await visualTests()
   else if (location.hash === '#style-test') await (await import('./style-test.mjs')).styleTest()
+  else if (location.hash === '#domain-test') await domainStudy()
   else if (location.hash === '#stage') {
     document.title = 'CNS • Player stage'
     const canvas = document.getElementById('board')
@@ -1715,5 +1716,102 @@ async function fieldStudy(privateNames) {
     requestAnimationFrame(loop)
   }
   refresh()
+  requestAnimationFrame(loop)
+}
+
+async function domainStudy() {
+  const { renderer } = await import('./render.mjs')
+  const { floor } = await import('./fight.mjs')
+  const { interior } = await import('./locations.mjs')
+  const { transferParty } = await import('./world.mjs')
+  const { reveal, door } = await import('./court.mjs')
+  const { perceive } = await import('./seats.mjs')
+  const { createDomain } = await import('./domain.mjs')
+
+  document.title = 'CNS · Domain Expansion Study'
+  document.body.className = 'lab'
+  document.body.innerHTML = `<header><strong><span>▤</span> CNS</strong><b>Domain Expansion Study</b><nav><a href="/">Open table</a></nav></header>
+  <div class="tests"><small>INCOMPLETE · COMPLETE · OPEN-BARRIER · EXTERIOR SHELL</small>
+  <h1>Domain Expansions in 2.5D</h1>
+  <div class="controls">
+    <select id="dPreset" aria-label="Technique"><option value="fire">Phlogiston · Kiln of Ashes</option><option value="pitch">Black Pitch · Mire of Unending Pitch</option></select>
+    <select id="dForm" aria-label="Form"><option value="incomplete">Incomplete (Room-flooding)</option><option value="complete" selected>Complete (Inner World)</option><option value="open">Open-Barrier (Shrine / Sigil)</option><option value="outside">Complete (Exterior Barrier Shell)</option></select>
+    <select id="dQuality" aria-label="Quality"><option value="high">High Quality</option><option value="low">Low Quality</option></select>
+    <button id="dUnfold" type="button" class="gold">Replay Unfold</button>
+    <button id="dReset" type="button">Reset Orbit</button>
+  </div>
+  <div class="compare"><section class="large"><canvas width="1232" height="792"></canvas><h2 id="dTitle"></h2><p id="dNote">Right-drag or drag to orbit · Scroll to zoom</p></section></div>
+  </div>`
+
+  const map = interior({ id: 'domain-study-clinic', type: 'clinic', name: 'Harbor Clinic' })
+  for (let i = 0; i < map.rooms.length; i++) reveal(map, i)
+  const doorAt = map.tiles.find((t) => t.kind === 'door' && t.leads === 1 && t.solid).at
+  const hallFloor = doorAt + map.width
+  const recFloor = doorAt - map.width
+  let state = perceive(transferParty(floor(), map, { a: hallFloor, b: recFloor }).to)
+  state = door(state, doorAt)
+
+  const $ = (id) => document.getElementById(id)
+  const canvas = document.querySelector('canvas')
+  const view = renderer(canvas)
+  let az = -26,
+    el = 46,
+    zoomScale = 1,
+    unfoldStart = 0,
+    drag = null
+
+  const updateMeta = () => {
+    const p = $('dPreset').value,
+      f = $('dForm').value
+    $('dTitle').textContent = (p === 'fire' ? 'Kiln of Ashes' : 'Mire of Unending Pitch') + ' · ' + f.toUpperCase()
+  }
+  updateMeta()
+  $('dPreset').onchange = $('dForm').onchange = () => {
+    unfoldStart = performance.now()
+    updateMeta()
+  }
+  $('dUnfold').onclick = () => (unfoldStart = performance.now())
+  $('dReset').onclick = () => {
+    az = -26
+    el = 46
+    zoomScale = 1
+  }
+  canvas.onpointerdown = (e) => {
+    canvas.setPointerCapture(e.pointerId)
+    drag = { x: e.clientX, y: e.clientY, az, el }
+  }
+  canvas.onpointermove = (e) => {
+    if (!drag) return
+    az = drag.az + (e.clientX - drag.x) * 0.45
+    el = Math.max(28, Math.min(72, drag.el + (e.clientY - drag.y) * 0.3))
+  }
+  canvas.onpointerup = canvas.onpointercancel = () => (drag = null)
+  canvas.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault()
+      zoomScale = Math.max(0.85, Math.min(2.4, zoomScale * (e.deltaY < 0 ? 1.1 : 0.91)))
+    },
+    { passive: false },
+  )
+
+  function loop(now) {
+    const formRaw = $('dForm').value
+    const domainOutside = formRaw === 'outside'
+    const form = domainOutside ? 'complete' : formRaw
+    const phase = unfoldStart ? Math.min(1, (now - unfoldStart) / 1100) : 1
+    if (phase >= 1) unfoldStart = 0
+    const caster = $('dPreset').value === 'fire' ? 'a' : 'b'
+    const domain = createDomain($('dPreset').value, { caster, form, phase })
+    view.draw(now, {
+      state,
+      viewMode: 'angle',
+      camOpts: { az, el, zoomScale },
+      quality: $('dQuality').value,
+      domain,
+      domainOutside,
+    })
+    requestAnimationFrame(loop)
+  }
   requestAnimationFrame(loop)
 }

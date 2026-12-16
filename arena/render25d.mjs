@@ -1,5 +1,14 @@
 import { doorVertical } from './court.mjs'
 import { present } from './objects.mjs'
+import {
+  getDomainPreset,
+  domainCenter,
+  renderDomainBackdrop,
+  renderDomainFloor,
+  pushDomainStructures,
+  renderOuterBarrierDome,
+  renderDomainAtmosphere,
+} from './domain.mjs'
 
 const { sin, cos, PI, min, max, floor, round, abs } = Math
 const TAU = PI * 2
@@ -318,10 +327,26 @@ export function render25dFrame(ctx, opts) {
     drawLabel,
   } = opts
 
+  const activeDomain = opts.domain ?? world.domain ?? null
+  const domainOutside = !!opts.domainOutside
+  const domainPreset = activeDomain ? getDomainPreset(activeDomain.id) : null
+  const domainInside = !!activeDomain && activeDomain.form === 'complete' && !domainOutside
+
+  // Frame Complete (Inside) domains tightly onto the transformed circular realm when unzoomed
+  let effCamOpts = camOpts
+  if (domainInside && zoom == null && !camOpts?.focusCenter) {
+    const [dcx, dcy] = domainCenter(activeDomain, world, width, height)
+    effCamOpts = {
+      ...(camOpts ?? {}),
+      zoomScale: clamp((camOpts?.zoomScale ?? 1) * 1.48, 0.85, 2.2),
+      focusCenter: [dcx, dcy],
+    }
+  }
+
   const hq = quality !== 'low'
   const cw = ctx.canvas.width,
     ch = ctx.canvas.height
-  const cam = create25dCamera(width, height, cw, ch, viewMode, zoom, camOpts)
+  const cam = create25dCamera(width, height, cw, ch, viewMode, zoom, effCamOpts)
   const { project, depthOf, eye, sa, ca } = cam
 
   const visTiles = world.tiles.map((t) => (can(t.at) ? t : null))
@@ -377,18 +402,22 @@ export function render25dFrame(ctx, opts) {
     return [sdx, sdy]
   }
 
-  // 1. Atmospheric tabletop backdrop + subtle HQ diorama studio glow
-  const bg = ctx.createLinearGradient(0, 0, 0, ch)
-  bg.addColorStop(0, style === 'morning' ? '#141b2c' : style === 'violet' ? '#080514' : '#0b0d17')
-  bg.addColorStop(1, style === 'morning' ? '#1c263b' : style === 'violet' ? '#140e28' : '#131625')
-  ctx.fillStyle = bg
-  ctx.fillRect(0, 0, cw, ch)
-  if (hq) {
-    const spot = ctx.createRadialGradient(cw * 0.5, ch * 0.48, cw * 0.08, cw * 0.5, ch * 0.5, max(cw, ch) * 0.65)
-    spot.addColorStop(0, style === 'morning' ? '#243148' : style === 'violet' ? '#1a1230' : '#181c2c')
-    spot.addColorStop(1, 'rgba(8,10,18,0)')
-    ctx.fillStyle = spot
+  // 1. Atmospheric tabletop backdrop (replaced by Domain skybox when inside a Complete Domain)
+  if (domainInside) {
+    renderDomainBackdrop(ctx, cw, ch, activeDomain, domainPreset, now, hq, { rgbaCol })
+  } else {
+    const bg = ctx.createLinearGradient(0, 0, 0, ch)
+    bg.addColorStop(0, style === 'morning' ? '#141b2c' : style === 'violet' ? '#080514' : '#0b0d17')
+    bg.addColorStop(1, style === 'morning' ? '#1c263b' : style === 'violet' ? '#140e28' : '#131625')
+    ctx.fillStyle = bg
     ctx.fillRect(0, 0, cw, ch)
+    if (hq) {
+      const spot = ctx.createRadialGradient(cw * 0.5, ch * 0.48, cw * 0.08, cw * 0.5, ch * 0.5, max(cw, ch) * 0.65)
+      spot.addColorStop(0, style === 'morning' ? '#243148' : style === 'violet' ? '#1a1230' : '#181c2c')
+      spot.addColorStop(1, 'rgba(8,10,18,0)')
+      ctx.fillStyle = spot
+      ctx.fillRect(0, 0, cw, ch)
+    }
   }
 
   const poly = (pts, fill, stroke, lw = 1) => {
@@ -416,6 +445,7 @@ export function render25dFrame(ctx, opts) {
   ]
 
   // 2. Tabletop diorama base mat for publicView (purely sized by width × height, zero hidden-tile data)
+  if (!domainInside) {
   if (publicView) {
     const drawMatSkirt = (x0, y0, x1, y1, c) =>
       poly([project(x0, y0, 0), project(x1, y1, 0), project(x1, y1, -0.22), project(x0, y0, -0.22)], c)
@@ -601,8 +631,25 @@ export function render25dFrame(ctx, opts) {
       ctx.strokeStyle = 'rgba(242,223,191,0.08)'
     }
   }
+  }
+
+  // Domain terrain replacement (Complete Inside) or ray-clipped overlay (Incomplete / Open)
+  const domainHelpers = {
+    width,
+    height,
+    poly,
+    computeLightPolygon,
+    rgbaCol,
+    floorQuad,
+    grid,
+    prism: null,
+  }
+  if (activeDomain && !domainOutside) {
+    renderDomainFloor(ctx, cam, world, visAt, activeDomain, domainPreset, now, hq, domainHelpers)
+  }
 
   // Plinth-clipped ray-occluded live lighting pools, soft feathered window light & curse auras
+  if (!domainInside) {
   const clipPolyPts = (pts) => {
     ctx.beginPath()
     for (let i = 0; i < pts.length; i++) {
@@ -710,6 +757,7 @@ export function render25dFrame(ctx, opts) {
     }
   }
   ctx.restore()
+  }
 
   // Tactical floor overlays
   if (outline != null && hover != null && !publicView) {
@@ -869,6 +917,7 @@ export function render25dFrame(ctx, opts) {
     ARM_OFF = (0.502 + WALL / 2) / 2
   const isConn = (n) => !!n && (n.kind === 'wall' || n.kind === 'door')
 
+  if (!domainInside) {
   for (const t of visTiles) {
     if (!t || t.kind === 'floor') continue
     const gx = t.at % width,
@@ -1233,11 +1282,34 @@ export function render25dFrame(ctx, opts) {
       },
     })
   }
+  }
+
+  // 3D Domain Structures (edge plumes / perimeter monoliths / towering open-barrier shrines)
+  if (activeDomain && !domainOutside) {
+    pushDomainStructures(items, cam, world, visAt, activeDomain, domainPreset, now, hq, {
+      ctx,
+      width,
+      height,
+      prism,
+      poly,
+      project,
+      computeLightPolygon,
+      rgbaCol,
+    })
+  }
+
+  const [domeCx, domeCy] =
+    domainOutside && activeDomain?.form === 'complete' ? domainCenter(activeDomain, world, width, height) : [0, 0]
+  const hiddenInsideDome = (wx, wy) =>
+    domainOutside &&
+    activeDomain?.form === 'complete' &&
+    Math.hypot(wx - domeCx, wy - domeCy) < (activeDomain.outerRadius ?? 3.4) * activeDomain.phase * 0.9
 
   // Characters & curses
   for (const entry of poseData.actors) {
     const wx = entry.x / T,
       wy = entry.y / T
+    if (hiddenInsideDome(wx, wy)) continue
     const wz = (entry.pose.h ?? 0) / T
     items.push({
       ry: depthOf(wx, wy) + 0.04,
@@ -1266,6 +1338,19 @@ export function render25dFrame(ctx, opts) {
 
   items.sort((a, b) => a.ry - b.ry)
   for (const it of items) it.draw()
+
+  if (activeDomain) {
+    if (activeDomain.form === 'complete' && domainOutside) {
+      renderOuterBarrierDome(ctx, cam, world, activeDomain, domainPreset, now, hq, { width, height, rgbaCol })
+    } else {
+      renderDomainAtmosphere(ctx, cam, cw, ch, world, activeDomain, domainPreset, now, hq, {
+        width,
+        height,
+        rgbaCol,
+        hash,
+      })
+    }
+  }
 
   // 5. High-quality 3D lamp bulb volumetric glow & subtle tabletop vignette
   if (hq) {
@@ -1339,7 +1424,8 @@ export function render25dFrame(ctx, opts) {
       labelSpots.push([chosen[0], chosen[1], text, col, size])
     }
 
-    for (const { entry, ax, ay, k1 } of actorData) {
+    for (const { entry, wx, wy, ax, ay, k1 } of actorData) {
+      if (hiddenInsideDome(wx, wy)) continue
       const caption = entry.c.name + (entry.c.hidden ? ' • hidden' : '')
       const hw = caption.length * 9 * 0.34 + 5
       const belowY = ay + k1 * 0.14 + 10
@@ -1366,37 +1452,42 @@ export function render25dFrame(ctx, opts) {
       }
     }
 
-    for (const [r, room] of world.rooms.entries()) {
-      if (room?.label == null || !can(room.label) || (publicView && !world.shown.includes(r) && !world.known?.includes(r)))
-        continue
-      const p = project((room.label % width) + 0.5, floor(room.label / width) + 0.5, 0.04)
-      const rx = p.sx / 2,
-        ry = p.sy / 2
-      placeChoice(
-        [
+    if (!domainInside) {
+      for (const [r, room] of world.rooms.entries()) {
+        if (room?.label == null || !can(room.label) || (publicView && !world.shown.includes(r) && !world.known?.includes(r)))
+          continue
+        const rxW = (room.label % width) + 0.5,
+          ryW = floor(room.label / width) + 0.5
+        if (hiddenInsideDome(rxW, ryW)) continue
+        const p = project(rxW, ryW, 0.04)
+        const rx = p.sx / 2,
+          ry = p.sy / 2
+        placeChoice(
+          [
+            [rx, ry],
+            [rx, ry - 9],
+            [rx, ry + 9],
+          ],
+          room.name.toUpperCase(),
+          world.shown.includes(r) ? '#b5f2da' : '#aaa4b4',
+          7,
+          true,
           [rx, ry],
-          [rx, ry - 9],
-          [rx, ry + 9],
-        ],
-        room.name.toUpperCase(),
-        world.shown.includes(r) ? '#b5f2da' : '#aaa4b4',
-        7,
-        true,
-        [rx, ry],
-      )
-    }
+        )
+      }
 
-    if (!publicView) {
-      for (const t of visTiles) {
-        if (t?.kind === 'door') {
-          const p = project((t.at % width) + 0.5, floor(t.at / width) + 0.5, 0.06)
-          if (p.k < 22) continue
-          const dx = p.sx / 2,
-            dy = p.sy / 2
-          const bx = boxOf(dx, dy, t.solid ? '＋' : '−', 7)
-          if (!actorBoxes.some((ab) => overlaps(bx, ab)) && !placedBoxes.some((pb) => overlaps(bx, pb))) {
-            placedBoxes.push(bx)
-            labelSpots.push([dx, dy, t.solid ? '＋' : '−', '#e8c67c', 7])
+      if (!publicView) {
+        for (const t of visTiles) {
+          if (t?.kind === 'door') {
+            const p = project((t.at % width) + 0.5, floor(t.at / width) + 0.5, 0.06)
+            if (p.k < 22) continue
+            const dx = p.sx / 2,
+              dy = p.sy / 2
+            const bx = boxOf(dx, dy, t.solid ? '＋' : '−', 7)
+            if (!actorBoxes.some((ab) => overlaps(bx, ab)) && !placedBoxes.some((pb) => overlaps(bx, pb))) {
+              placedBoxes.push(bx)
+              labelSpots.push([dx, dy, t.solid ? '＋' : '−', '#e8c67c', 7])
+            }
           }
         }
       }

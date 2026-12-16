@@ -10,6 +10,7 @@ const assets = new Set(
     'seats.mjs',
     'render.mjs',
     'render25d.mjs',
+    'domain.mjs',
     'music.mjs',
     'quality.mjs',
     'actors.mjs',

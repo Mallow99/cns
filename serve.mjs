@@ -32,6 +32,7 @@ const allowed = new Set([
   '/arena/style-test.mjs',
   '/arena/render.mjs',
   '/arena/render25d.mjs',
+  '/arena/domain.mjs',
   '/arena/music.mjs',
   '/arena/quality.mjs',
   '/arena/actors.mjs',
