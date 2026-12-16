@@ -1,15 +1,31 @@
 import { check } from '../core/rules.mjs'
 
+import { reveal } from './court.mjs'
+import { perceive } from './seats.mjs'
+import { transferParty, resolution } from './world.mjs'
+import { placeId, party } from './seats.mjs'
+
+// Only actual travel links locations. Independent maps may reuse template IDs. Each history entry
+// shares its immutable list until a switch. Never nest a directory inside itself.
+export const arrival = (s) => ({ s, focus: s.cast[s.active].at, target: null, last: null })
+
 // History holds immutable scenes. The last animation refers to its own before/after
 // snapshots, so playing it never invokes a resolver or spends resources.
 export function session(state, saved) {
-  let current = saved?.current ?? { s: state, focus: state.cast[state.active].at, target: null, last: null }
+  let current = saved?.current ?? arrival(state)
+  const capture = (view) => (current.away ? { ...view, away: current.away, group: current.group } : view)
+  // Round boundaries advance shared time. Returning to an older scene brings
+  // its clock forward without granting turns, moving figures or replaying effects.
+  function synchronize(s) {
+    const clock = Math.max(current.s.clock ?? 0, s.clock ?? 0)
+    return clock === (s.clock ?? 0) ? s : { ...s, clock, outside: {} }
+  }
   const past = saved?.past ?? [],
     future = saved?.future ?? []
   let revision = 0
   function swap(from, to, previous) {
     check(from.length, 'Nothing left in this direction.')
-    to.push(previous)
+    to.push(capture(previous))
     revision++
     return (current = from.pop())
   }
@@ -26,7 +42,82 @@ export function session(state, saved) {
     get canRedo() {
       return !!future.length
     },
-    commit(previous, result, title, expected = revision) {
+    get liveFloors() {
+      return current.group
+        ? current.away
+            .filter((v) => v.group === current.group && party(v.s).length)
+            .map((v) => synchronize(v.s))
+        : []
+    },
+    get timed() {
+      return (
+        !!current.s.combat ||
+        !!(current.group && current.away.some((v) => v.group === current.group && v.s.combat))
+      )
+    },
+    get locations() {
+      return (current.away ?? []).map(({ s }) => ({ id: placeId(s), name: s.name }))
+    },
+    propose(previous, intent) {
+      check(previous.s === current.s || previous.s.cast === current.s.cast, 'Table changed.')
+      return resolution(this, previous, intent)
+    },
+    travel(previous, destination, entries, revealArrivals = false) {
+      check(previous.s.cast === current.s.cast, 'Travel request is stale.')
+      const saved = current.away?.find((v) => placeId(v.s) === destination)
+      check(
+        saved || (destination?.cast && !current.away?.some((v) => placeId(v.s) === placeId(destination))),
+        'Use the saved location ID for a return visit.',
+      )
+      const { from, to } = transferParty(previous.s, synchronize(saved?.s ?? destination), entries)
+      if (revealArrivals)
+        for (const at of Object.values(entries)) {
+          const room = to.tiles[at].room
+          if (room != null && !to.shown.includes(room)) reveal(to, room)
+        }
+      const group = current.group ?? saved?.group ?? crypto.randomUUID()
+      const others = (current.away ?? [])
+        .filter((v) => v !== saved)
+        .map((v) => (saved?.group && v.group === saved.group ? { ...v, group } : v))
+      const ids = new Set()
+      for (const state of [from, to, ...others.filter((v) => v.group === group).map((v) => v.s)]) {
+        for (const a of party(state)) {
+          check(!ids.has(a.id), 'This trip would duplicate a party member across locations.')
+          ids.add(a.id)
+        }
+      }
+      others.push({ group, s: from, focus: from.cast[from.active]?.at ?? null, target: null, last: null })
+      const entered = synchronize(revealArrivals ? perceive(to) : to)
+      this.commit(previous, entered)
+      return (current = { ...arrival(entered), group, away: others })
+    },
+    walkAway(previous, floorId, result) {
+      check(previous.s.cast === current.s.cast, 'Stale table.')
+      const view = current.away?.find((v) => v.group && v.group === current.group && placeId(v.s) === floorId)
+      check(view && !view.s.combat && placeId(result.state) === floorId, 'Check the other location.')
+      const moved = { ...view, s: result.state, last: { before: view.s, action: result.action } }
+      const away = current.away.map((v) => (v === view ? moved : v))
+      this.commit(previous, previous.s)
+      return (current = { ...previous, group: view.group, away })
+    },
+    open(previous, view, replace = false) {
+      const { away, ...leaving } = capture(previous)
+      const others = (away ?? []).filter((v) => placeId(v.s) !== placeId(view.s))
+      if (!replace && placeId(previous.s) !== placeId(view.s)) others.push(leaving)
+      const entered = synchronize(view.s)
+      this.commit(previous, entered)
+      return (current = { ...view, ...(replace ? { group: leaving.group } : {}), s: entered, away: others })
+    },
+    revisit(previous, id) {
+      const view = current.away?.find((v) => placeId(v.s) === id)
+      check(view?.s.active, 'Travel to this location with a character first.')
+      return this.open(previous, view)
+    },
+    load(previous, savedView) {
+      this.commit(previous, savedView.s)
+      return (current = savedView)
+    },
+    commit(previous, result, title, expected = revision, departures) {
       check(expected === revision, 'The table changed. Review this action again.')
       const { action } = result
       const before = previous.s
@@ -56,22 +147,44 @@ export function session(state, saved) {
         )
         if (dice.length) message += ' · ' + dice.join(' / ')
       }
-      const s = message ? { ...next, log: [...before.log, message].slice(-100) } : next
-      past.push(previous)
+      const ended =
+        before.combat &&
+        !next.combat &&
+        placeId(before) === placeId(next) &&
+        !current.away?.some((v) => current.group && v.group === current.group && v.s.combat)
+      let s = message ? { ...next, log: [...before.log, message].slice(-100) } : next
+      if (ended) s = { ...s, outside: {} }
+      let away = departures?.size
+        ? current.away.map((v) => {
+            const updated = departures.get(placeId(v.s))
+            if (!updated || v.group !== current.group) return v
+            return {
+              group: v.group,
+              s: updated,
+              focus: updated.cast[updated.active]?.at ?? null,
+              target: null,
+              last: null,
+            }
+          })
+        : current.away
+      if (ended && current.group)
+        away = away.map((v) => (v.group === current.group ? { ...v, s: { ...v.s, outside: {} } } : v))
+      past.push(capture(previous))
       if (past.length > 50) past.shift()
       future.length = 0
       revision++
-      return (current = {
+      const view = capture({
         s,
         focus: previous.focus,
         target: previous.target,
         last: action ? { action, before } : null,
       })
+      return (current = away ? { ...view, away } : view)
     },
     undo: (previous) => swap(past, future, previous),
     redo: (previous) => swap(future, past, previous),
     snapshot(view = current) {
-      return { version: 1, current: view, past: [...past], future: [...future] }
+      return { version: 1, current: capture(view), past: [...past], future: [...future] }
     },
   }
 }

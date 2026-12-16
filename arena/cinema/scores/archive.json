@@ -1,0 +1,198 @@
+{
+  "title": "West archive",
+  "set": "interior",
+  "music": "suspense",
+  "environment": {
+    "name": "West archive",
+    "theme": "amber",
+    "props": [
+      {
+        "id": "window-1",
+        "kind": "window",
+        "name": "Window",
+        "x": 58,
+        "y": 115,
+        "tint": "#ffa064",
+        "size": 1
+      },
+      {
+        "id": "window-2",
+        "kind": "window",
+        "name": "Window",
+        "x": 134,
+        "y": 115,
+        "tint": "#ffa064",
+        "size": 1
+      },
+      {
+        "id": "door-3",
+        "kind": "door",
+        "name": "Door",
+        "x": 302,
+        "y": 151,
+        "tint": "#ad6b4b",
+        "size": 1,
+        "open": false
+      },
+      {
+        "id": "sign-4",
+        "kind": "sign",
+        "name": "Sign",
+        "x": 302,
+        "y": 46,
+        "tint": "#ff615b",
+        "size": 1
+      },
+      {
+        "id": "shelf-5",
+        "kind": "shelf",
+        "name": "Bookcase",
+        "x": 210,
+        "y": 152,
+        "tint": "#a35c47",
+        "size": 1,
+        "count": 3
+      },
+      {
+        "id": "lamp-6",
+        "kind": "lamp",
+        "name": "Light",
+        "x": 208,
+        "y": 26,
+        "tint": "#ffc975",
+        "size": 1
+      },
+      {
+        "id": "lamp-7",
+        "kind": "lamp",
+        "name": "Light",
+        "x": 338,
+        "y": 26,
+        "tint": "#ffc975",
+        "size": 1
+      },
+      {
+        "id": "plant-8",
+        "kind": "plant",
+        "name": "Plant",
+        "x": 252,
+        "y": 155,
+        "tint": "#6cc990",
+        "size": 1
+      },
+      {
+        "id": "desk-9",
+        "kind": "desk",
+        "name": "Desk",
+        "x": 103,
+        "y": 160,
+        "tint": "#b77d54",
+        "size": 1
+      },
+      {
+        "id": "screen-10",
+        "kind": "screen",
+        "name": "Monitor",
+        "x": 90,
+        "y": 127,
+        "tint": "#66efd0",
+        "size": 1
+      },
+      {
+        "id": "crate-11",
+        "kind": "crate",
+        "name": "Crate",
+        "x": 358,
+        "y": 158,
+        "tint": "#be7652",
+        "size": 1
+      },
+      {
+        "id": "crate-12",
+        "kind": "crate",
+        "name": "Crate",
+        "x": 390,
+        "y": 169,
+        "tint": "#be7652",
+        "size": 1
+      },
+      {
+        "id": "plant-13",
+        "kind": "plant",
+        "name": "Plant",
+        "x": 14,
+        "y": 234,
+        "tint": "#6cc990",
+        "size": 1.9,
+        "front": true
+      }
+    ]
+  },
+  "cast": {
+    "scout": [
+      "avery",
+      137,
+      1
+    ],
+    "lead": [
+      "watcher",
+      280,
+      -1
+    ]
+  },
+  "beats": [
+    {
+      "frames": 40,
+      "act": {
+        "scout": [
+          "walk",
+          187
+        ]
+      },
+      "sound": [
+        "wind",
+        [
+          8,
+          "step"
+        ],
+        [
+          20,
+          "step"
+        ],
+        [
+          32,
+          "step"
+        ]
+      ],
+      "mark": [
+        1,
+        "Archive"
+      ]
+    },
+    {
+      "frames": 36,
+      "act": {
+        "scout": "lean",
+        "lead": "guard"
+      },
+      "shot": [
+        "pair",
+        "lead",
+        "scout"
+      ],
+      "mark": "Shelf"
+    },
+    {
+      "frames": 44,
+      "act": {
+        "scout": "guard"
+      },
+      "shot": [
+        "pullback",
+        "scout",
+        "lead"
+      ],
+      "mark": "Doorway"
+    }
+  ]
+}

@@ -11,8 +11,16 @@ import { plans } from './plans.mjs'
 import { place } from './objects.mjs'
 export const rooms = plans.annex.rooms.map((r) => r[0])
 
-export function building(key = 'annex') {
-  const plan = plans[key]
+export function doorVertical(tiles, width, t) {
+  const k = t.at,
+    x = k % width
+  const wallX = (x > 0 && tiles[k - 1]?.kind === 'wall') || (x < width - 1 && tiles[k + 1]?.kind === 'wall')
+  const wallY = tiles[k - width]?.kind === 'wall' || tiles[k + width]?.kind === 'wall'
+  if (wallY && !wallX) return true
+  if (wallX && !wallY) return false
+  return !!t.vertical
+}
+export function building(key = 'annex', plan = plans[key]) {
   check(plan, 'Unknown floor plan')
   const { width, height, name } = plan
   const index = (x, y) => cell(x, y, width)
@@ -36,7 +44,11 @@ export function building(key = 'annex') {
   })
   for (const [x, y, leads] of plan.doors) {
     const at = index(x, y)
-    Object.assign(tiles[at], { kind: 'door', leads, vertical: tiles[at - 1].room != null })
+    Object.assign(tiles[at], {
+      kind: 'door',
+      leads,
+      vertical: (x > 0 && tiles[at - 1]?.room != null) || (x < width - 1 && tiles[at + 1]?.room != null),
+    })
   }
   for (const region of plan.stairs ?? []) fill(region, { stairs: true })
   for (const [x, y] of plan.windows ?? []) tiles[index(x, y)].window = true
@@ -79,18 +91,22 @@ export function visible(s, k) {
   const t = s.tiles[k]
   if (!t) return false
   if (t.room !== null) return s.shown.includes(t.room) || s.peek.includes(k)
-  return [-1, 1, -s.width, s.width].some(
-    (d) => gap(k, k + d, s.width) === 1 && s.shown.includes(s.tiles[k + d]?.room),
-  )
+  const dirs =
+    t.kind === 'wall'
+      ? [-1, 1, -s.width, s.width, -s.width - 1, -s.width + 1, s.width - 1, s.width + 1]
+      : [-1, 1, -s.width, s.width]
+  return dirs.some((d) => gap(k, k + d, s.width) === 1 && s.shown.includes(s.tiles[k + d]?.room))
 }
 export function passable(s, k) {
   return !!s.tiles[k] && !s.tiles[k].solid && !s.props.some((p) => p.wall && p.at === k)
 }
 export const speed = (s, a) => s.base + a.initiative
-export function routes(s, a) {
+export function routes(s, a, timed = false) {
   const paths = new Map([[a.at, []]])
   if (s.props.some((p) => p.held === a.id)) return paths
-  const limit = s.combat ? (value(a.wallet) >= 2 ? speed(s, a) : 0) : Infinity
+  const limit = (s.combat && !s.queue.includes(a.id)) || (!s.combat && timed)
+    ? speed(s,a) - (s.outside?.[a.id] ?? 0)
+    : s.combat ? (value(a.wallet) >= 2 ? speed(s, a) : 0) : Infinity
   for (const [k, path] of paths) {
     if (path.length >= limit) continue
     for (const d of [-1, 1, s.width, -s.width, s.width + 1, s.width - 1, 1 - s.width, -1 - s.width]) {
@@ -122,7 +138,7 @@ export function move(s, id, to, dm = false) {
     }
     for (const k of path) {
       const r = n.tiles[k].room
-      if (r != null && !a.curse) reveal(n, r)
+      if (r != null && !a.curse && a.team !== 'curse') reveal(n, r)
       a.at = k
       settle(n)
     }
@@ -146,7 +162,7 @@ export function move(s, id, to, dm = false) {
 // square can differ (around a puddle or through it). `path` starts on the figure's
 // square. Closed doors on the route open as the figure reaches them, only when the DM
 // approved that (`openDoors`). In combat the route costs one Silver and must fit speed.
-export function walk(s, id, path, { openDoors = false } = {}) {
+export function walk(s, id, path, { openDoors = false, timed = false } = {}) {
   const n = structuredClone(s),
     a = n.cast[id]
   check(a && !a.hidden, 'Unknown figure')
@@ -155,9 +171,16 @@ export function walk(s, id, path, { openDoors = false } = {}) {
   check(a.hp > 0, 'Actor is down')
   check(!s.props.some((p) => p.held === a.id), 'Held in place')
   const steps = path.slice(1)
-  if (n.combat) {
+  if ((n.combat && !n.queue.includes(id)) || (!n.combat && timed)) {
+    n.outside ??= {}
+    const used = (n.outside[id] ?? 0) + steps.length
+    check(used <= speed(n, a), 'Wait for the encounter clock to advance.')
+    n.outside[id] = used
+  } else if (n.combat) {
     check(value(a.wallet) >= 2 && steps.length <= speed(n, a), 'Beyond movement range or blocked.')
-    cost(n, a, { tokens: 'S' })
+    const sticky = n.props.some(p => p.phase==='liquid' && p.owner!==id && p.exitCost &&
+      a.ceMax!==null && path.slice(0,-1).includes(p.at))
+    cost(n,a,{tokens:sticky?'SC':'S'})
   }
   let from = a.at
   for (const k of steps) {
@@ -168,10 +191,11 @@ export function walk(s, id, path, { openDoors = false } = {}) {
       check(!t.braced, 'That door is braced shut.')
       t.solid = false
       reveal(n, t.leads)
+      if(t.outside!=null)reveal(n,t.outside)
     }
     check(passable(n, k) && !blocked(n, from, k), 'Something blocks the route.')
     const r = t.room
-    if (r != null && !a.curse) reveal(n, r)
+    if (r != null && !a.curse && a.team !== 'curse') reveal(n, r)
     a.at = k
     settle(n)
     from = k
@@ -189,7 +213,10 @@ export function door(s, k) {
   check(!t.braced, 'Release the brace first.')
   check(t.solid || !Object.values(s.cast).some((a) => a.at === k), 'Doorway occupied.')
   t.solid = !t.solid
-  if (!t.solid) reveal(n, t.leads)
+  if (!t.solid) {
+    reveal(n, t.leads)
+    if(t.outside!=null)reveal(n,t.outside)
+  }
   return n
 }
 export function degree(a, roll, reinforced, existing) {

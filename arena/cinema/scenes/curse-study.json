@@ -1,0 +1,10 @@
+{
+ "title":"Curse study · Common scale","frames":120,"set":"roof",
+ "actors":{
+   "watcher":{"look":"watcher","foot":188,"scale":3.9,"keys":[[0,94,"guard",1]]},
+   "curse":{"look":"mire","foot":187,"scale":3.9,
+   "keys":[[0,268,"idle",-1],[31,268,"turn",-1],[46,268,"lean",-1],[62,264,"lean",-1,"in"],[69,239,"strike",-1],[76,239,"recoil",-1,"out"],[90,265,"down",-1],[98,265,"rise",-1],[115,268,"idle",-1]]}
+ },
+ "camera":[[0,200,112.5,1]],
+ "marks":[[5,"Rest"],[38,"Turn"],[57,"Gather"],[71,"Reach"],[77,"Recoil"],[94,"Low"]]
+}

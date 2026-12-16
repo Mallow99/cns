@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; media-src data:; connect-src 'none'">
+<title>CNS · Casting room</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101018;color:#f9f3e8;font:15px/1.45 system-ui,sans-serif;--amber:#ffbd76;--muted:#b4afc3;--stroke:#383545}
+main{max-width:1180px;margin:auto;padding:30px 24px}
+header,.row,.bar,.cast{display:flex;gap:10px;align-items:center}
+header{justify-content:space-between;padding-bottom:17px;border-bottom:1px solid var(--stroke)}
+.brand{display:flex;align-items:center;gap:12px;letter-spacing:.16em;font-weight:800}
+.mark{width:20px;height:18px;transform:skewX(-18deg);border-inline:5px solid var(--amber);background:linear-gradient(to right,transparent 27%,#ff6b80 27% 73%,transparent 73%)}
+.meta,h2,output,.tag{font:600 12px/1.35 ui-monospace,Consolas,monospace;letter-spacing:.09em;text-transform:uppercase;color:var(--muted)}
+h1{font-size:clamp(26px,4vw,38px);letter-spacing:-.035em;margin:21px 0 18px}
+h2{margin:0 0 12px}.tag{color:var(--amber)}.row{justify-content:space-between;flex-wrap:wrap}
+.grid{display:grid;grid-template-columns:minmax(0,800px) minmax(272px,1fr);gap:24px}
+figure{margin:0;position:relative;background:#080810}
+canvas{image-rendering:pixelated;display:block}#screen{width:100%;height:auto}
+#cover{position:absolute;inset:0;display:grid;place-items:center;text-align:center;padding:22px;background:#101019ee;font-size:18px}#cover[hidden]{display:none}
+.controls,aside{background:#1c1b26;border:1px solid var(--stroke);padding:18px}
+aside{padding:21px}.bar{flex-wrap:wrap;margin-top:13px}
+button,select,a{color:inherit;background:#2a2837;border:1px solid #454155;border-radius:5px;font:600 14px system-ui;padding:10px 14px;cursor:pointer}
+a{display:block;text-decoration:none;color:var(--amber);text-align:center;margin-top:14px}
+button:enabled:hover,select:hover,a:hover{border-color:#ffcf90}
+button:disabled{opacity:.4;cursor:default}
+button[aria-pressed=true]{border-color:var(--amber);color:var(--amber);background:#372b2a}
+#play{background:var(--amber);color:#25192a;min-width:92px}
+input{cursor:pointer;accent-color:var(--amber);margin:0}
+input[type=range]{display:block;width:100%;margin:13px 0}
+.cast button{flex:1;padding:8px 0 13px}.cast canvas{width:72px;margin:0 auto 4px}
+label{display:flex;align-items:center;gap:9px;margin-top:15px;color:#e0daea;font-size:14px}
+input[type=checkbox]{height:16px;width:16px}
+p{color:var(--muted);font-size:14px;margin:10px 0 0}
+hr{border:0;border-top:1px solid var(--stroke);margin:20px 0}
+.beats{display:flex;gap:10px;flex-wrap:wrap}.beats button{padding:3px 0;color:#ccc6db;background:none;border:none;font-size:13px}
+.beats button:hover{color:var(--amber)}
+#sound{margin-left:auto}
+#board{width:100%;height:auto;margin-top:10px}
+footer{color:var(--muted);font-size:13px;margin-top:20px}
+@media(max-width:900px){.grid{grid-template-columns:1fr}main{padding:16px}.cast canvas{width:56px}aside{padding:16px}#board{max-width:350px}.controls{padding:13px}.bar{gap:6px}.bar button{padding:10px}#sound{margin:0}}
+@media(max-width:520px){header .meta{display:none}.brand{font-size:13px}.row .tag{margin-bottom:6px}.bar button{font-size:12px;padding:9px 7px}#play{min-width:59px}.bar{gap:5px}}
+</style>
+<script type="importmap">IMPORT_MAP</script></head>
+<body><main>
+<header><div class="brand"><span class="mark"></span>CNS &nbsp; / &nbsp; CASTING ROOM</div><span class="meta">Private rehearsal</span></header>
+<div class="row"><h1>Beam Clash <span style="color:#918ba6">/</span> The rescue</h1><span class="tag">Take 04 &nbsp; · &nbsp; 24 fps</span></div>
+<div class="grid"><section>
+<figure><canvas id="screen" width="400" height="225" aria-label="Rescue preview"></canvas><div id="cover" hidden></div></figure>
+<div class="controls">
+<div class="row"><span class="tag" id="beat"></span><output id="clock"></output></div>
+<input aria-label="Rescue frame" type="range" id="scrub" min="0" max="86" value="0">
+<div class="beats"><button data-at="0">01 &nbsp; Danger</button><button data-at="38">02 &nbsp; Shout</button><button data-at="66">03 &nbsp; Contact</button><button data-at="81">04 &nbsp; Kneel</button></div>
+<div class="bar"><button id="play">Play</button><button id="back" aria-label="Previous frame">−1</button><button id="next" aria-label="Next frame">+1</button><button id="skip">Skip</button><button id="reset">Reset</button><button id="sound" aria-pressed="false">Sound off</button></div>
+</div>
+<p>Switch characters on any frame to compare poses. Space plays or pauses. The arrow keys step one frame.</p>
+</section>
+<aside>
+<h2>Who gets rescued?</h2>
+<div class="cast"><button data-role="avery"><canvas width="32" height="32"></canvas>Avery</button><button data-role="watcher"><canvas width="32" height="32"></canvas>Watcher</button></div>
+<a id="film">Watch the full take ↗</a>
+<p>Watcher uses the field study look. Both full films contain brief flashes.</p>
+<hr>
+<h2>Street rehearsal</h2>
+<label><input id="shift" type="checkbox">Start two squares left</label>
+<label><input id="wall" type="checkbox">Block the landing</label>
+<label><input id="hidden" type="checkbox">Hide the escort from the medic</label>
+<hr>
+<div class="row"><h2 style="margin:0">DM board</h2><span class="tag" id="status"></span></div>
+<canvas id="board" width="280" height="84" aria-label="Starting positions and proposed landing on the trial street"></canvas>
+<p id="note" aria-live="polite"></p>
+</aside></div>
+<footer>The preview follows the medic’s visibility. Board changes stay in this window. The full films use the original blocking.</footer>
+<audio id="music" preload="auto" src="data:audio/wav;base64,STEM"></audio>
+</main><script type="module">import 'cns/arena/cinema/desk.mjs'</script></body></html>

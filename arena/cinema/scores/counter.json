@@ -1,0 +1,14 @@
+{
+  "title": "Counter · contact exercise", "set":"street", "music":"drive",
+  "cast":{"scout":["aki",308,-1,"guard"], "foe":["lilt",74,1,"lean"]},
+  "beats":[
+    {"frames":24,"act":{"foe":["run",192]},"camera":[230,124,1.19],"sound":["wind",[7,"step"],[16,"step"]],"mark":"Approach"},
+    {"frames":12,"act":{"scout":"coil","foe":["lean",204]},"step":3,"camera":[251,132,1.4],"sound":["load"],"mark":"Brace"},
+    {"frames":4,"act":{"scout":["dash",268,-1,"in"]},"step":1,"fx":["rush"],"sound":["snap"],"mark":[3,"Close"]},
+    {"frames":6,"hit":["scout","foe","heavy"]},
+    {"frames":8,"act":{"foe":["tumble",96,1,"out",23],"scout":["plant",254]},"camera":[171,117,1.04],"mark":"Airborne"},
+    {"frames":26,"act":{"foe":"down","scout":"skid"},"step":2,"land":"foe","mark":[5,"Landing"]},
+    {"frames":20,"act":{"foe":"rise","scout":"guard"},"sound":["step"],"mark":"Rise"},
+    {"frames":22,"act":{"foe":"guard"},"fx":[{"kind":"fade","at":12}],"mark":[4,"Damage remains"]}
+  ]
+}

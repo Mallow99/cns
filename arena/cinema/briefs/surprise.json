@@ -1,0 +1,9 @@
+{
+ "id":"vow-example",
+ "mode":"surprise",
+ "prompt":"A player makes an unexpected binding vow that destroys the building. Show the resolved consequence briefly.",
+ "important":true,
+ "canAct":false,
+ "outcome":"Illustrative only. The building is destroyed. Do not invent other characters' outcomes.",
+ "views":[{"id":"street","audience":"DM rehearsal for exterior witnesses","stopAt":"Return before survivors can respond.","missing":["Actual building exterior","Chosen caster and technique reference","Approved destruction shot"]}]
+}

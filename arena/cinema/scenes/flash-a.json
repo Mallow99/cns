@@ -1,0 +1,275 @@
+{
+  "title": "Black Flash A · Dead weight",
+  "set": "platform",
+  "frames": 252,
+  "music": "drive",
+  "actors": {
+    "runner": {
+      "look": "watcher",
+      "foot": 187,
+      "scale": 3.65,
+      "keys": [
+        [0, 51, "idle", 1],
+        [29, 63, "walk", 1],
+        [49, 65, "guard", 1],
+        [84, 68, "guard", 1],
+        [93, 72, "lean", 1],
+        [99, 64, "coil", 1, "hold"],
+        [109, 64, "coil", 1, "hold"],
+        [110, 78, "dash", 1, "hold"],
+        [111, 132, "dash", 1, "hold"],
+        [112, 176, "drive", 1, "hold"],
+        [114, 176, "drive", 1, "hold"],
+        [122, 176, "drive", 1, "out"],
+        [126, 207, "plant", 1, "out"],
+        [134, 215, "skid", 1],
+        [157, 215, "kneel", 1],
+        [205, 215, "rise", 1],
+        [222, 215, "guard", 1]
+      ],
+      "cadence": [
+        [0, 2],
+        [84, 2],
+        [108, 1],
+        [133, 3],
+        [201, 2]
+      ]
+    },
+    "curse": {
+      "look": "mire",
+      "foot": 186,
+      "scale": 3.65,
+      "keys": [
+        [0, 329, "idle", -1],
+        [48, 314, "lean", -1],
+        [76, 314, "lean", -1],
+        [89, 303, "run", -1, "out"],
+        [102, 254, "lean", -1, "hold"],
+        [112, 249, "lean", -1, "hold"],
+        [114, 251, "buckle", -1, "hold"],
+        [122, 251, "tumble", -1, "linear"],
+        [127, 453, "down", -1, "out"],
+        [133, 493, "down", -1, "hold"],
+        [136, 493, "down", -1],
+        [218, 493, "rise", -1],
+        [240, 493, "kneel", -1]
+      ],
+      "cadence": [
+        [0, 2],
+        [110, 1],
+        [144, 3],
+        [220, 2]
+      ],
+      "flight": [
+        [122, 127, 28, -0.39],
+        [127, 133, 7, -0.17]
+      ]
+    }
+  },
+  "camera": [
+    [0, 197, 112.5, 1],
+    [50, 185, 124, 1.1],
+    [81, 142, 127, 1.18],
+    [84, 157, 126, 1.18],
+    [103, 163, 126, 1.25, "hold"],
+    [109, 163, 126, 1.25, "in"],
+    [112, 211, 128, 1.39, "hold"],
+    [122, 211, 128, 1.39, "out"],
+    [131, 357, 118, 1.03],
+    [162, 354, 123, 1.06],
+    [202, 354, 123, 1.06],
+    [251, 355, 112.5, 1]
+  ],
+  "fx": [
+    {
+      "at": 0,
+      "kind": "train",
+      "duration": 74
+    },
+    {
+      "at": 0,
+      "kind": "rain",
+      "duration": 64
+    },
+    {
+      "at": 39,
+      "kind": "spark",
+      "duration": 12,
+      "target": "curse",
+      "anchor": "face"
+    },
+    {
+      "at": 64,
+      "kind": "eye",
+      "duration": 20,
+      "target": "runner"
+    },
+    {
+      "at": 84,
+      "kind": "charge",
+      "duration": 16,
+      "target": "runner",
+      "offset": [12, 9]
+    },
+    {
+      "at": 103,
+      "kind": "stop",
+      "duration": 7
+    },
+    {
+      "at": 110,
+      "kind": "scar",
+      "duration": 142,
+      "point": [66, 187]
+    },
+    {
+      "at": 110,
+      "kind": "dust",
+      "duration": 6,
+      "point": [68, 187],
+      "direction": -1
+    },
+    {
+      "at": 110,
+      "kind": "streak",
+      "duration": 2,
+      "target": "runner",
+      "offset": [4, 0]
+    },
+    {
+      "at": 112,
+      "duration": 5,
+      "kind": "pinch",
+      "point": [222, 152]
+    },
+    {
+      "at": 114,
+      "kind": "stop",
+      "duration": 8
+    },
+    {
+      "at": 117,
+      "kind": "impact",
+      "duration": 2,
+      "point": [222, 152],
+      "style": "crush"
+    },
+    {
+      "at": 119,
+      "kind": "surge",
+      "duration": 10,
+      "point": [222, 152]
+    },
+    {
+      "at": 122,
+      "kind": "streak",
+      "duration": 5,
+      "target": "curse",
+      "offset": [-7, -9]
+    },
+    {
+      "at": 122,
+      "kind": "fracture",
+      "duration": 130,
+      "point": [212, 186]
+    },
+    {
+      "at": 123,
+      "kind": "debris",
+      "duration": 26,
+      "point": [263, 187],
+      "direction": 1
+    },
+    {
+      "at": 124,
+      "kind": "dust",
+      "duration": 43,
+      "point": [213, 187]
+    },
+    {
+      "at": 127,
+      "kind": "scar",
+      "duration": 125,
+      "point": [466, 186]
+    },
+    {
+      "at": 127,
+      "kind": "debris",
+      "duration": 35,
+      "point": [456, 187],
+      "direction": 1
+    },
+    {
+      "at": 129,
+      "kind": "dust",
+      "duration": 51,
+      "point": [475, 187]
+    },
+    {
+      "at": 132,
+      "kind": "debris",
+      "duration": 27,
+      "point": [488, 187]
+    },
+    {
+      "at": 133,
+      "kind": "dust",
+      "duration": 48,
+      "point": [490, 187]
+    },
+    {
+      "at": 162,
+      "kind": "rain",
+      "duration": 90
+    },
+    {
+      "at": 221,
+      "kind": "spark",
+      "duration": 11,
+      "target": "curse",
+      "anchor": "face"
+    },
+    {
+      "at": 243,
+      "kind": "fade",
+      "duration": 9
+    }
+  ],
+  "sound": [
+    [1, "bell"],
+    [7, "wind"],
+    [21, "step"],
+    [29, "step"],
+    [39, "pulse"],
+    [64, "hiss"],
+    [84, "load"],
+    [110, "snap"],
+    [112, "thump"],
+    [117, "rupture"],
+    [122, "rumble"],
+    [127, "crash"],
+    [127, "thump"],
+    [133, "thump"],
+    [140, "chip"],
+    [146, "chip"],
+    [148, "chip"],
+    [156, "chip"],
+    [206, "step"],
+    [221, "chime"]
+  ],
+  "marks": [
+    [101, "Load"],
+    [109, "Last hold"],
+    [111, "Crossing"],
+    [112, "Contact"],
+    [114, "Compression"],
+    [117, "Discharge"],
+    [124, "Launch"],
+    [127, "First landing"],
+    [135, "Settle"],
+    [176, "Aftermath"]
+  ],
+  "contacts": [
+    [112, "runner", "curse"]
+  ]
+}

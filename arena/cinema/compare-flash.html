@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src data:">
+<title>CNS Cinema · Black Flash</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;font:15px/1.4 system-ui,sans-serif;color:#fff3df;background:#100e16;--peach:#ffb282;--soft:#c4bbd0}
+body{margin:0}main{margin:auto;width:min(100%,1100px,calc((100vh - 246px)*1.78 + 44px));min-width:min(100%,690px);padding:16px 22px}
+header,nav,section,footer,.controls{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+header,section,footer{justify-content:space-between}
+header{margin-bottom:15px}small,output{font:600 12px Consolas,monospace;letter-spacing:.09em;text-transform:uppercase;color:var(--soft)}
+small{color:var(--peach)}h1{font-size:24px;letter-spacing:-.045em;margin:0}
+button,select{font:600 13px system-ui;background:#252232;border:1px solid #494256;border-radius:6px;padding:9px 14px;color:inherit;cursor:pointer}
+button:hover,select:hover,button[aria-pressed=true]{border-color:var(--peach);color:var(--peach)}
+button[aria-pressed=true]{background:#362329}
+#play{background:var(--peach);color:#201520;min-width:80px}
+video{width:100%;aspect-ratio:16/9;image-rendering:pixelated;display:block;background:#08070e}
+[hidden]{display:none!important}
+article{border-radius:9px;overflow:hidden;border:1px solid #3c3847;background:#1a1822}
+.panel{padding:12px 15px}
+#scrub{accent-color:var(--peach);width:100%;margin:12px 0;cursor:pointer}
+#phase{color:var(--peach)}
+#loop{margin-left:auto}
+footer{margin-top:11px;font-size:13px;color:var(--soft)}
+#flash{color:#ffbc91}
+@media(max-width:730px){main{padding:12px}nav{width:100%}nav button{flex:1}button,select{font-size:12px;padding:8px}#play{min-width:60px}.controls{gap:6px}#loop{margin:0}.panel{padding:10px}section{font-size:13px}}
+</style></head>
+<body><main>
+<header><div><small>CNS Cinema &nbsp; / &nbsp; Last Train</small><h1>Black Flash</h1></div>
+<nav aria-label="Compare takes"><button data-cut="0">A · Heavy</button><button data-cut="1">B · Stylized</button><button data-cut="2">Original</button></nav>
+</header>
+<article><div id="stage">MOVIES</div>
+<div class="panel">
+<section><strong id="phase"></strong><output id="clock"></output></section>
+<input id="scrub" type="range" min="0" max="251" value="0" aria-label="Frame">
+<div class="controls">
+<button id="play">Play</button><button id="prev" title="Previous frame">−1</button><button id="next" title="Next frame">+1</button>
+<select id="rate" aria-label="Playback speed"><option value="1">1×</option><option value=".5">½×</option><option value=".25">¼×</option></select>
+<button id="contact">Contact</button><button id="reaction" hidden>Reaction</button><button id="loop" aria-pressed="false">Loop hit</button>
+</div></div></article>
+<footer><span>A / B / O switch takes · Space plays · Arrows step</span><span id="flash">Brief high-contrast flashes · Sound on play</span></footer>
+<p id="error" role="alert"></p></main>
+<script>
+const $=id=>document.getElementById(id)
+const clips=[...document.querySelectorAll('video')],tabs=[...document.querySelectorAll('[data-cut]')]
+let cut=0,frame=0,playing=false,loop=false
+const pair=clips.length===2
+const clip=()=>clips[cut],limits=pair?[104,243]:[87,161],keys=pair?'cb':'abo'
+if(pair){
+ document.title='Black Flash · Aftershock'
+ tabs[0].textContent='C · Aftershock'
+ tabs.pop().remove()
+ $('reaction').hidden=false
+ $('loop').textContent='Loop hit & recovery'
+ document.querySelector('footer span').textContent='C / B switch takes · Space plays · Arrows step'
+}
+function display(n){
+ frame=Math.max(0,Math.min(251,n))
+ $('scrub').value=frame
+ $('clock').textContent='F '+String(frame).padStart(3,'0')+' / 251'
+ const release=pair?118:[122,118,118][cut],land=pair?122:[127,122,131][cut]
+ $('phase').textContent=frame<64?'Platform 9':frame<84?'Focus':frame<110?'Wind-up':frame<112?'Dash':frame<release?'Contact':frame<land?'Launch':frame<156?'Landing':'Aftermath'
+ if(pair&&cut===0&&frame>=140)$('phase').textContent=frame<159?'Reflex':frame<187?'First push':frame<201?'Collapse':frame<233?'Second push':'Back up'
+ $('play').textContent=playing?'Pause':frame===251?'Replay':'Play'
+}
+function seek(n){
+ display(n)
+ clip().currentTime=(frame+.18)/24
+}
+function pause(){
+ playing=false;clip().pause();display(frame)
+}
+function play(){
+ const v=clip()
+ if(loop&&(frame<limits[0]||frame>=limits[1]))seek(limits[0])
+ else if(frame===251)seek(0)
+ v.playbackRate=+$('rate').value
+ playing=true;display(frame)
+ v.play().catch(e=>{if(v===clip()&&e.name!=='AbortError'){pause();$('error').textContent='Video playback failed. Open the individual MP4 in a browser with H.264 support.'}})
+}
+function change(i){
+ const run=playing
+ pause()
+ cut=i
+ clips.forEach((v,j)=>{v.hidden=j!==i;tabs[j].setAttribute('aria-pressed',String(i===j))})
+ seek(frame)
+ if(run)play()
+}
+function jump(n){pause();seek(n)}
+function toggle(){playing?pause():play()}
+function tick(){
+ const v=clip()
+ if(playing&&!v.seeking){
+  if(loop&&v.currentTime>=limits[1]/24)seek(limits[0])
+  else if(v.ended){pause();display(251)}
+  else display(Math.floor(v.currentTime*24+.00001))
+ }
+ requestAnimationFrame(tick)
+}
+tabs.forEach((el,i)=>el.onclick=()=>change(i))
+clips.forEach(v=>v.onclick=toggle)
+$('play').onclick=toggle
+$('prev').onclick=()=>jump(frame-1)
+$('next').onclick=()=>jump(frame+1)
+$('contact').onclick=()=>jump(112)
+$('reaction').onclick=()=>jump(140)
+$('scrub').oninput=e=>jump(+e.target.value)
+$('rate').onchange=e=>clip().playbackRate=+e.target.value
+$('loop').onclick=()=>{
+ loop=!loop;$('loop').setAttribute('aria-pressed',String(loop))
+ if(loop){seek(limits[0]);play()}
+}
+document.addEventListener('keydown',e=>{
+ if(e.ctrlKey||e.altKey||e.metaKey||e.target.matches('select'))return
+ const key=e.key.toLowerCase()
+ if(![...keys,' ','arrowleft','arrowright'].includes(key))return
+ e.preventDefault()
+ if(key===' ')toggle()
+ else if(key.startsWith('arrow'))jump(frame+(key==='arrowleft'?-1:1))
+ else change(keys.indexOf(key))
+})
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause()})
+change(0);tick()
+</script></body></html>

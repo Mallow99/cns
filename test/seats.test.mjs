@@ -4,11 +4,15 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { floor } from '../arena/fight.mjs'
-import { cell, door, move, reveal, walk } from '../arena/court.mjs'
+import { cell, door, move, reveal, walk, breakWall, visible } from '../arena/court.mjs'
 import { perceive, seatScene, seatCard, checkRoute, knownRooms, setSees, sight, place, wholeFloor } from '../arena/seats.mjs'
 import { publicFrame } from '../arena/projection.mjs'
 import { knowledgeStore } from '../host/seats.mjs'
 import { server } from '../serve.mjs'
+import { interior } from '../arena/locations.mjs'
+import { transferParty } from '../arena/world.mjs'
+import { addFigure } from '../arena/editor.mjs'
+import { session } from '../arena/session.mjs'
 
 // Annex: 0 Hallway, 1 Meeting room, 2 Records, 3 Store room, 4 Reception, 5 Washroom, 6 Stairwell.
 // Aki is 'a' at (3,7), Avery 'b' at (5,7), Hollow 'c' hidden in the store room at (18,3).
@@ -148,7 +152,7 @@ test('Host: only the table may post, and each stream gets its own character', as
   assert.equal((await post('/api/table', { state: s }, { 'content-type': 'text/plain' })).status, 403)
   assert.equal((await post('/api/knowledge', { character: 'b', place: 'annex#1', known: true }, {})).status, 403)
   assert.equal((await post('/api/table', { state: s })).status, 200)
-  assert.equal((await post('/api/knowledge', { character: 'b', place: 'annex#1', known: true })).status, 200)
+  assert.equal((await post('/api/knowledge', { character: 'b', place: place(s, 1), known: true })).status, 200)
   assert.equal((await post('/api/knowledge', { character: 'b', place: '../x', known: true })).status, 400)
   assert.deepEqual(await (await fetch(root + '/api/seats')).json(), [
     { id: 'a', name: 'Aki' },
@@ -276,6 +280,10 @@ test('Host: player requests reach the DM, dice roll on the host, answers return'
   assert.equal(avery.card.name, 'Avery')
   const aki = await first('/api/seat?as=a')
   assert.deepEqual(aki.mine, [], "Aki never sees Avery's requests")
+  const attempt = await post('/api/seat/act?as=b', {kind:'say', intercept:true, text:'Catch up'}, seat)
+  for (let i=0;i<42;i++) await post('/api/seat/act?as=b',{kind:'roll',sides:6},seat)
+  assert.equal((await first('/api/table/requests')).find(r=>r.id===attempt.id)?.status,'pending')
+  assert.equal((await first('/api/seat?as=b')).mine.find(r=>r.id===attempt.id)?.status,'pending')
   await post('/api/table', { state: s, curtain: true }, dm)
   assert.equal((await post('/api/seat/act?as=b', { kind: 'roll', sides: 20 }, seat)).status, 409, 'paused')
 })
@@ -302,4 +310,85 @@ test('Every route a seat accepts can be walked once the DM approves it', () => {
     }
   }
   assert.ok(accepted > 50, 'enough routes were tried')
+})
+
+test('Viewing hole reveals one square beyond the wall to adjacent witnesses only and undoes cleanly', () => {
+  const map = interior({ type: 'clinic', id: 'peek-clinic', name: 'Peek Clinic' })
+  const wallAt = map.tiles.find((t) => {
+    if (t.kind !== 'wall' || !t.solid || t.border) return false
+    const adj = [-1, 1, -map.width, map.width].map((d) => map.tiles[t.at + d])
+    return adj.some((x) => x?.room === 0 && x.kind === 'floor') && adj.some((x) => x?.room === 1 && x.kind === 'floor')
+  }).at
+  const hallAt = [-1, 1, -map.width, map.width].map((d) => wallAt + d).find((k) => map.tiles[k]?.room === 0 && map.tiles[k].kind === 'floor')
+  const across = wallAt + (wallAt - hallAt)
+  assert.equal(map.tiles[across].room, 1)
+  const otherRoom1 = map.tiles.find((t) => t.room === 1 && t.kind === 'floor' && t.at !== across && !map.objects.some((o) => o.at === t.at)).at
+  reveal(map, 6)
+  const room6At = map.tiles.find((t) => t.room === 6 && t.kind === 'floor' && !map.objects.some((o) => o.at === t.at)).at
+  let base = transferParty(floor(), map, { a: hallAt, b: room6At }).to
+  addFigure(base, across, { name: 'Scout', hostile: true, grade: 2, agility: 1, mind: 1, pool: 'Steady', hidden: false, seed: 21, color: '#cc7766', grants: [] })
+  const scoutId = Object.keys(base.cast).at(-1)
+  addFigure(base, otherRoom1, { name: 'HiddenInRoom1', hostile: true, grade: 2, agility: 1, mind: 1, pool: 'Steady', hidden: false, seed: 22, color: '#8866cc', grants: [] })
+  const hiddenRoom1Id = Object.keys(base.cast).at(-1)
+  base.objects.push({ id: 'peek-book', kind: 'book', at: across, count: 1 })
+  base.objects.push({ id: 'deep-book', kind: 'book', at: otherRoom1, count: 1 })
+  base = perceive(base)
+
+  const book = session(base)
+  const peeked = perceive(breakWall(base, 'a', wallAt, 'peek').state)
+  book.commit(book.current, peeked, 'Viewing hole')
+
+  const viewA = seatScene(book.current.s, 'a')
+  assert.equal(viewA.tiles[wallAt].damage, 'peek')
+  assert.equal(viewA.tiles[wallAt].solid, true)
+  assert.equal(viewA.tiles[across].kind, 'floor')
+  assert.ok(viewA.cast[scoutId])
+  assert.ok(viewA.objects.some((o) => o.id === 'peek-book'))
+  assert.equal(viewA.tiles[otherRoom1].kind, 'fog')
+  assert.equal(viewA.cast[hiddenRoom1Id], undefined)
+  assert.ok(!viewA.objects.some((o) => o.id === 'deep-book'))
+  assert.equal(viewA.rooms[1], null)
+  assert.equal(checkRoute(viewA, 'a', [hallAt, wallAt]).ok, false)
+
+  const knownA = seatScene(book.current.s, 'a', knownRooms(book.current.s, [place(book.current.s, 1)]))
+  assert.equal(knownA.tiles[across].known, undefined)
+  assert.equal(knownA.tiles[otherRoom1].known, true)
+  assert.ok(knownA.cast[scoutId])
+  assert.equal(knownA.cast[hiddenRoom1Id], undefined)
+
+  const viewB = seatScene(book.current.s, 'b')
+  assert.equal(viewB.tiles[wallAt].kind, 'fog')
+  assert.equal(viewB.tiles[across].kind, 'fog')
+  assert.equal(viewB.cast[scoutId], undefined)
+
+  const undone = book.undo()
+  assert.deepEqual(undone.s.peek, [])
+  assert.equal(seatScene(undone.s, 'a').tiles[across].kind, 'fog')
+  assert.equal(seatScene(undone.s, 'a').cast[scoutId], undefined)
+})
+
+test('Room corner wall tiles are visible to clients without revealing hidden adjacent rooms', () => {
+  const map = interior({ id: 'corner-vis-clinic', type: 'clinic', name: 'Corner Clinic' })
+  const hallTiles = map.tiles.filter((t) => t.room === 0)
+  const xs = hallTiles.map((t) => t.at % map.width)
+  const ys = hallTiles.map((t) => Math.floor(t.at / map.width))
+  const minX = Math.min(...xs),
+    maxX = Math.max(...xs),
+    minY = Math.min(...ys),
+    maxY = Math.max(...ys)
+  const state = perceive(transferParty(floor(), map, { a: hallTiles[0].at, b: hallTiles[1].at }).to)
+  const viewA = seatScene(state, 'a')
+
+  for (const [cx, cy] of [
+    [minX - 1, minY - 1],
+    [maxX + 1, minY - 1],
+    [minX - 1, maxY + 1],
+    [maxX + 1, maxY + 1],
+  ]) {
+    const k = cell(cx, cy, map.width)
+    assert.equal(visible(state, k), true, `corner (${cx},${cy}) should be visible`)
+    assert.equal(viewA.tiles[k].kind, 'wall', `corner (${cx},${cy}) should be wall on client seat`)
+  }
+  const hiddenFloor = map.tiles.find((t) => t.room === 1 && t.kind === 'floor').at
+  assert.equal(viewA.tiles[hiddenFloor].kind, 'fog')
 })

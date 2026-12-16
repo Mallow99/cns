@@ -1759,7 +1759,7 @@ export function fieldCast() {
   return group
 }
 
-export function fieldAvatar(c, p, style, angle, time, { stride = 0, ready = 0, extend = 0 } = {}) {
+export function fieldAvatar(c, p, style, angle, time, { stride = 0, ready = 0, extend = 0, pocketPose } = {}) {
   const { R, seg, disc } = pixels(c)
   const { cos, sin, round, abs } = Math
   const dx = cos(angle),
@@ -1786,7 +1786,7 @@ export function fieldAvatar(c, p, style, angle, time, { stride = 0, ready = 0, e
   const hx = round(dx * push),
     hy = round(dy * push)
   if (style === 'Pocket' || style === 'Stride' || style === 'Compass') {
-    fieldSprite(c, p, style, angle, time, stride, ready, extend)
+    fieldSprite(c, p, style, angle, time, stride, ready, extend, style === 'Pocket' ? pocketPose : undefined)
     return
   }
   disc(0.5, 3, 7, '#08081968')
@@ -1952,7 +1952,7 @@ function fieldPalette(p) {
   return fieldTones.get(key)
 }
 
-function fieldSprite(c, p, style, theta, time, stride, ready, extend) {
+function fieldSprite(c, p, style, theta, time, stride, ready, extend, pose) {
   const palette = fieldPalette(p)
   const { round, cos, sin, abs, PI } = Math
   const { R, disc } = pixels(c)
@@ -2055,9 +2055,11 @@ function fieldSprite(c, p, style, theta, time, stride, ready, extend) {
     const x = lean + (rear && quarter ? dir : 0) + (tall && profile && abs(stride) > 0.5 ? dir : 0)
     const flip = (u, v, rows) => stamp(x + u * dir, v, rows, dir)
     const sides = [-1, 1]
-    disc(0.5, 8, 2, '#08081980')
-    R(-5, 7, 11, 2, '#08081974')
-    R(-3, 9, 7, 1, '#08081974')
+    if (!pose?.airborne) {
+      disc(0.5, 8, 2, '#08081980')
+      R(-5, 7, 11, 2, '#08081974')
+      R(-3, 9, 7, 1, '#08081974')
+    }
     for (const d of sides) {
       const toe = profile
         ? d * (ready * 2 + (run || 1))
@@ -2069,6 +2071,17 @@ function fieldSprite(c, p, style, theta, time, stride, ready, extend) {
     }
     // Far sleeve sits behind the jacket. The near one crosses it in profile.
     const arm = (d) => {
+      if (d === 1 && pose?.hand) {
+        const [u,v] = pose.hand
+        const elbow = round(u * .48)
+        const bend = round((jacket + v) / 2) + 1
+        line(x,jacket,elbow,bend,3,'v')
+        line(elbow,bend,u,v,3,'j')
+        line(elbow,bend-1,u,v-1,1,'u')
+        rect(u-dir-1,v-1,2,3,'a')
+        rect(u-1,v-1,2,2,'m')
+        return
+      }
       const front = d === 1,
         sign = profile ? dir : d * dir
       const swing = front ? extend : -extend * 0.35
@@ -2084,7 +2097,7 @@ function fieldSprite(c, p, style, theta, time, stride, ready, extend) {
       rect(handX - 1, handY - 1, 2, 1, 'a')
       rect(handX - 1, handY, 2, 2, 'm')
     }
-    if ((profile && !ready && extend <= 0) || rear) arm(1)
+    if ((profile && !ready && extend <= 0 && !pose?.hand) || rear) arm(1)
     if (rear) arm(-1)
     const length = (p.long ? 6 : 4) - ready
     rect(-2, jacket, 5, length, 'v')
@@ -2177,6 +2190,9 @@ function fieldSprite(c, p, style, theta, time, stride, ready, extend) {
     rect(x - 3, jacket - 1, 7, 1, 'i')
     rect(x - 2, jacket - 1, 5, 1, 'a')
     if (p.npc) rect(x + 1, jacket, 2, 2, 'w')
+    if (pose?.hand && !rear) arm(1)
+    if (pose?.speaking && profile) flip(3, chin - 1, ['ii'])
+    if (pose?.blink && profile) flip(3, chin - 3, ['ff', 'ii'])
   }
   // Merge contiguous pixels to keep the board and all preview buttons cheap.
   for (let y = -14; y <= 14; y++) {

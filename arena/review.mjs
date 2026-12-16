@@ -32,7 +32,7 @@ function select(parent, name, choices, current) {
   select.value = current
   return select
 }
-export function review(s, item, commit) {
+export function review(s, item, commit, beforeApproval) {
   $('approve').textContent = 'Approve & play'
   const c = { ...item.cmd },
     a = s.cast[c.actor],
@@ -156,7 +156,7 @@ export function review(s, item, commit) {
           : scenePlan(s, c.title, aim.value === 'self' ? a.at : item.focus, { aimKind: aim.value })
         Object.assign(next.cmd, { condition: c.condition, dc: c.dc, tokens: c.tokens, ce: c.ce })
         panel.close()
-        review(s, { ...next, focus: item.focus }, commit)
+        review(s, { ...next, focus: item.focus }, commit, beforeApproval)
       }
     }
     const desc = make(form, 'p')
@@ -356,10 +356,27 @@ export function review(s, item, commit) {
       $('summary').textContent = e.message
     }
   }
-  $('approve').onclick = () => {
+  const gate = beforeApproval?.(form, c.actor)
+  $('approve').onclick = async () => {
     if (!result) return
-    panel.close()
-    commit(result, undefined, s)
+    const reviewed = result
+    try {
+      if (gate) {
+        $('approve').disabled = true
+        const applied = await gate(() => result === reviewed && panel.open, (state) => {
+          const next = perform(state, c, rolls, { hold: hold?.checked })
+          if (remember?.checked) next.state.shortcuts = reviewed.state.shortcuts
+          return next
+        })
+        if (applied) return panel.close()
+      }
+      panel.close()
+      commit(reviewed, undefined, s)
+    } catch (e) {
+      $('summary').textContent = e.message
+    } finally {
+      if (panel.open && result) $('approve').disabled = false
+    }
   }
   $('close').onclick = () => panel.close()
   build()

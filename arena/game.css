@@ -1599,3 +1599,86 @@ body.field {
   color: var(--muted);
   margin-bottom: 6px;
 }
+#panel:has(.travelers) {
+  width: min(660px, 94vw);
+}
+.travelers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+}
+.travelers button:last-child {
+  margin-left: auto;
+}
+#form canvas:focus-visible {
+  outline: 2px solid var(--gold);
+}
+.intercepts {
+  margin-block: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 10px;
+}
+.intercepts summary {
+  cursor: pointer;
+  color: var(--gold);
+  margin-bottom: 8px;
+}
+.intercepts fieldset {
+  margin: 10px 0;
+  border: 1px solid var(--line);
+}
+#screening {
+  width: min(620px,94vw);
+}
+#screening .dismiss {
+  float: right;
+}
+#screening button {
+  margin: 3px;
+}
+#screening section {
+  margin-top: 14px;
+}
+#screening video {
+  width: 100%;
+  image-rendering: pixelated;
+  background: #0a0914;
+}
+#screening fieldset {
+  border: 1px solid var(--line);
+  margin: 12px 0;
+}
+#screening .clip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-block: 4px;
+  border-bottom: 1px solid var(--line);
+}
+#screening summary {
+  margin: 12px 0;
+  color: var(--gold);
+  cursor: pointer;
+}
+.stage.holding::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(ellipse, transparent 24%, #100d23ae 92%),
+    linear-gradient(#070611 0 7%, transparent 7% 93%, #070611 93% 100%);
+  animation: held-light 4s ease-in-out infinite alternate;
+}
+@keyframes held-light {
+  from { opacity: .68; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage.holding::after { animation: none; }
+}
+@media (max-width: 1110px) {
+  #idea {flex-wrap:wrap}
+  header nav {flex-wrap:wrap}
+}

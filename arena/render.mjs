@@ -32,7 +32,8 @@ export function pocketCurse(c) {
   return curses[(c.look?.seed ?? 0) % curses.length]
 }
 const curseSize = { 10: 40, 11: 36, 12: 52, 13: 44 }
-import { W, H, T, point as center, cell, visible } from './court.mjs'
+import { W, H, T, point as center, cell, visible, doorVertical } from './court.mjs'
+import { render25dFrame, windowInwardDir, furnitureYaw } from './render25d.mjs'
 import { present, held } from './objects.mjs'
 import { region } from './editor.mjs'
 
@@ -70,6 +71,10 @@ const recipes = {
   heal: ['ground', 'ring', '#83ffb2'],
   lantern: ['throw', 'shards', '#ffc363'],
   tear: ['dash', 'shards', '#d4cac3'],
+  volt: ['beam', 'lightning', '#7ae6ff'],
+  cleave: ['dash', 'slash', '#ff647e'],
+  toll: ['wave', 'ring', '#c89bff'],
+  frost: ['orb', 'shards', '#8ef0ff'],
 }
 export const travels = ['dash', 'leap', 'orb', 'beam', 'swarm', 'lash', 'wave', 'ground', 'throw']
 export const impacts = ['impact', 'slash', 'fire', 'lightning', 'shards', 'ring', 'smoke']
@@ -268,12 +273,12 @@ export const treatments = {
     light: '#ff5878',
   },
 }
-export function renderer(canvas, trial) {
+export function renderer(canvas, trial, surface = () => document.createElement('canvas')) {
   let w = W * T,
     h = H * T,
     width = W
   const center = (k) => ({ x: ((k % width) + 0.5) * T, y: (Math.floor(k / width) + 0.5) * T })
-  const layer = document.createElement('canvas')
+  const layer = surface()
   const L = layer.getContext('2d', { willReadFrequently: true }),
     ctx = canvas.getContext('2d', { willReadFrequently: true }),
     b = pixels(L)
@@ -304,13 +309,25 @@ export function renderer(canvas, trial) {
     disc(x, y, r, color)
     L.globalAlpha = 1
   }
-  function item(kind, x, y, count = 1, off = false, cover, covers) {
+  function item(kind, x, y, count = 1, off = false, cover, covers, yaw = 0) {
     const box = (u, v, a, d, c) => R(x + u, y + v, a, d, c)
     const wood = '#97654b',
       dark = '#211d26',
       cream = '#ded0ae'
     if (!count && kind !== 'shelf') return
     shade(x + 1, y + 2, kind === 'rock' || kind === 'book' ? 5 : 9, '#0a0913', 0.45)
+    const rot =
+      kind === 'chair'
+        ? yaw + Math.PI
+        : ['shelf', 'desk', 'sink', 'stall', 'book'].includes(kind)
+          ? yaw
+          : 0
+    if (rot) {
+      L.save()
+      L.translate(x, y)
+      L.rotate(rot)
+      L.translate(-x, -y)
+    }
     switch (kind) {
       case 'lamp':
         if (off) {
@@ -393,8 +410,9 @@ export function renderer(canvas, trial) {
           disc(x, y, 2, '#492e2e')
         }
     }
+    if (rot) L.restore()
   }
-  const scratch = document.createElement('canvas')
+  const scratch = surface()
   scratch.width = scratch.height = 64
   const sc = scratch.getContext('2d')
   // One figure on the 1× layer. Sprite poses replace bent limbs: walking uses the
@@ -433,14 +451,43 @@ export function renderer(canvas, trial) {
     }
     if (flash) shade(X, Y - 2, 9, '#ffffff', 0.55)
   }
-  let view = { x: 0, y: 0, z: 1 }
+  let view = { x: 0, y: 0, z: 1 },
+    activeMode = 'flat',
+    lastCamera = null,
+    blendedTheme = null,
+    lastThemeAt = 0
+  const hexByte = (n) => Math.min(255, Math.max(0, Math.round(n))).toString(16).padStart(2, '0')
+  const unpackHex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]
+  function smoothTheme(targetTheme, now, hq) {
+    const keys = ['stone', 'oak', 'slate', 'tile', 'brick', 'wall', 'light']
+    if (!blendedTheme || !hq || now <= 1 || !lastThemeAt) {
+      blendedTheme = { name: targetTheme.name }
+      for (const k of keys) blendedTheme[k] = targetTheme[k]
+      lastThemeAt = now
+      return blendedTheme
+    }
+    const dt = Math.min(0.25, Math.max(0.016, (now - lastThemeAt) / 1000))
+    lastThemeAt = now
+    const step = Math.min(1, dt * 6)
+    blendedTheme.name = targetTheme.name
+    for (const k of keys) {
+      const a = unpackHex(blendedTheme[k]),
+        b = unpackHex(targetTheme[k])
+      blendedTheme[k] = '#' + hexByte(a[0] + (b[0] - a[0]) * step) + hexByte(a[1] + (b[1] - a[1]) * step) + hexByte(a[2] + (b[2] - a[2]) * step)
+    }
+    return blendedTheme
+  }
   function draw(
     now,
     {
       state: s,
       publicView = false,
+      cinematic = false,
       zoom,
       grid = true,
+      viewMode = 'flat',
+      camOpts = null,
+      quality = 'high',
       target,
       focus,
       paths,
@@ -453,234 +500,24 @@ export function renderer(canvas, trial) {
     },
   ) {
     resize(s)
-    const W = width
+    const W = width,
+      height = Math.round(h / T)
+    activeMode = viewMode === 'tilt' || viewMode === 'angle' ? viewMode : 'flat'
     const style = trial?.style ?? s.treatment
-    const theme = treatments[style]
+    const hq = quality !== 'low'
+    const theme = smoothTheme(treatments[style], now, hq)
     const act = motion?.action,
       before = motion?.before ?? s
     const u = act ? clamp((now - motion.start) / duration(act)) : 0
     const world = act && u < contact(act) ? before : s
     const can = (k) =>
       !!world.tiles[k] && (!publicView || (world.peek ? visible(world, k) : world.tiles[k].kind !== 'fog'))
-    R(0, 0, w, h, '#0d1018')
-    for (let y = 0; y < h; y += 8)
-      for (let x = 0; x < w; x += 8) if ((x + y) % 16 === 0) R(x, y, 8, 8, '#131623')
-    for (const t of world.tiles) {
-      if (!can(t.at)) continue
-      const { x: X, y: Y } = center(t.at),
-        x = X - 11,
-        y = Y - 11
-      const k = t.at
-      if (t.kind === 'wall' && t.solid) {
-        R(x, y, T, T, '#191922')
-        R(x + 1, y + 1, 20, 20, t.border ? '#363440' : '#64616a')
-        R(x + 3, y + 3, 16, 16, t.border ? '#2a2934' : theme.wall)
-        if (!t.border) {
-          for (const [d, i, j, l, m] of [
-            [1, 16, 1, 6, 20],
-            [-1, 0, 1, 6, 20],
-            [W, 1, 16, 20, 6],
-            [-W, 1, 0, 20, 6],
-          ]) {
-            const z = world.tiles[k + d]
-            if (z?.kind === 'wall' && z.solid) R(x + i, y + j, l, m, theme.wall)
-          }
-        }
-        if (!t.border) {
-          if (world.tiles[k - W]?.kind !== 'wall') R(x + 1, y + 1, 20, 2, '#d8c8b380')
-          if (world.tiles[k + W]?.kind !== 'wall') R(x + 1, y + 17, 20, 4, '#171421aa')
-          if (world.tiles[k + 1]?.kind !== 'wall') R(x + 18, y + 2, 3, 17, '#1b182a80')
-          R(x + 3, y + 4, 2, 2, '#23263780')
-          R(x + 17, y + 15, 2, 2, '#23263780')
-        }
-        if (t.window) {
-          R(x + 1, y + 5, 20, 11, '#17252e')
-          R(x + 2, y + 7, 18, 6, '#598390')
-          R(X, y + 7, 2, 6, '#18222d')
-        }
-        if (t.damage) {
-          for (let j = 0; j < 5; j++)
-            seg(X, Y, X + Math.cos(j * 1.17) * 9, Y + Math.sin(j * 1.17) * 9, '#171822')
-          disc(X, Y, t.damage === 'peek' ? 5 : 2, '#0d1018')
-        }
-        continue
-      }
-      const material = t.material ?? world.rooms[t.room]?.material ?? 'stone'
-      R(x, y, T, T, theme[material])
-      if (material === 'oak' || material === 'brick') {
-        for (let j = 0; j < 4; j++) {
-          const y0 = y + Math.floor((j * T) / 4)
-          const seam = (x + j * 7 + (k % 7)) % 21
-          R(x, y0, T, 1, '#130e214b')
-          R(x, y0 + 1, T, 1, '#ffd68724')
-          R(x + seam, y0, 1, 5, '#100c214b')
-          if (material === 'oak') R(x + ((j * 5 + k) % 13), y0 + 3, 6, 1, '#351a283b')
-          if (material === 'brick') R(x, y0 + 1, seam, 4, '#d54e4322')
-        }
-      } else {
-        const size = material === 'tile' ? 11 : 22
-        for (let j = 0; j < T; j += size)
-          for (let i = 0; i < T; i += size) {
-            R(x + i, y + j, 1, size, '#00000038')
-            R(x + i, y + j, size, 1, '#00000038')
-            R(x + i + 1, y + j + 1, size - 2, 1, '#ffeed429')
-            if (material === 'tile' && i === j) R(x + i + 1, y + j + 1, size - 2, size - 2, '#b9eee831')
-          }
-        if (material === 'stone') {
-          R(x + 3, y + 3, 2, 2, '#17152655')
-          R(x + 17, y + 17, 2, 2, '#17152655')
-        }
-      }
-      if (world.tiles[k - W]?.kind === 'wall') {
-        R(x, y, T, 7, '#0b092338')
-        R(x, y, T, 3, '#08061a55')
-      }
-      if (world.tiles[k - 1]?.kind === 'wall') R(x, y, 4, T, '#07041b4d')
-      for (let j = 1; j < 10; j++)
-        R(
-          x + ((k * j * 31) % 21),
-          y + ((k * 7 + j * j * 5) % 21),
-          (j % 2) + 1,
-          1,
-          j % 2 ? '#ffffff0c' : '#0c11222b',
-        )
-      if (k % 17 === 0)
-        for (let j = 0; j < 9; j++) R(x + 3 + j, y + 3 + j + Math.round(Math.cos(j * 2)), 2, 1, '#24202b')
-      if (t.kind === 'wall')
-        for (let j = 0; j < 11; j++)
-          disc(X + Math.cos(j * 8) * 8, Y + Math.sin(j * 3) * 7, (j % 2) + 1, '#8d8180')
-      if (t.kind === 'door') {
-        L.save()
-        if (t.vertical) {
-          L.translate(X, Y)
-          L.rotate(Math.PI / 2)
-          L.translate(-X, -Y)
-        }
-        R(x, y, 3, T, '#171722')
-        R(x + 19, y, 3, T, '#171722')
-        R(x + 3, y + 8, 16, 6, '#131720')
-        if (t.solid) {
-          R(x + 1, y + 8, 20, 5, '#d8914a')
-          R(x + 2, y + 9, 18, 1, '#ffce84')
-          R(x + 15, y + 11, 3, 3, '#fff1b2')
-        } else {
-          R(x + 3, y + 8, 16, 6, theme.stone)
-          R(x + 2, y, 4, 19, '#6dc0a5')
-        }
-      }
-      if (t.braced) {
-        R(x + 2, y + 13, 18, 3, '#462932')
-        R(x + 2, y + 13, 18, 1, '#ffe681')
-        for (const i of [3, 16]) R(x + i, y + 12, 3, 5, '#9994a3')
-      }
-      if (t.kind === 'door') {
-        if (t.wedge) R(x + 5, y + 6, 4, 9, '#fff776')
-        L.restore()
-      }
-      if (!publicView && t.note) R(x + 16, y + 2, 4, 4, '#80ffd4')
-      if (t.stairs) {
-        for (let j = 0; j < 4; j++) {
-          R(x, y + 5 * j, T, 4, '#696371')
-          R(x, y + 5 * j, T, 1, '#9895a1')
-        }
-      }
-      if (grid) {
-        R(x, y, 1, T, '#f2dfbf33')
-        R(x, y, T, 1, '#f2dfbf33')
-      }
-      if (!publicView && paths?.has(k) && s.combat) R(x + 1, y + 1, 21, 21, '#63e8cc20')
-    }
-    const lights = []
-    for (const o of world.objects) {
-      if (o.carrier || !can(o.at) || !present(o)) continue
-      const moving = act?.object?.id === o.id && u > 0.17 && u < contact(act)
-      if (moving && o.kind !== 'shelf') continue
-      const { x, y } = center(o.at)
-      item(
-        o.kind,
-        x,
-        y,
-        o.count - Number(moving),
-        o.off,
-        o.cover,
-        o.covers ?? o.contents?.map((c) => c.cover),
-      )
-      if (o.kind === 'lamp' && !moving && !o.off) lights.push({ x, y })
-    }
-    for (const o of world.objects)
-      if (o.carrier && o.count && o.kind === 'lamp' && !o.off && world.cast[o.carrier])
-        lights.push(center(world.cast[o.carrier].at))
-    if (style !== 'morning') R(0, 0, w, h, style === 'violet' ? '#08041f66' : '#15143130')
-    function glow(x, y, r, c, power) {
-      const g = L.createRadialGradient(x, y, 0, x, y, r)
-      g.addColorStop(0, c)
-      g.addColorStop(1, c + '00')
-      L.globalAlpha = power
-      L.fillStyle = g
-      L.fillRect(x - r, y - r, r * 2, r * 2)
-      L.globalAlpha = 1
-    }
-    L.globalCompositeOperation = 'screen'
-    for (const { x, y } of lights) {
-      glow(x, y, style === 'morning' ? 32 : 62, theme.light, 0.29 + 0.022 * Math.sin(now / 540 + x))
-      glow(x, y, 18, theme.light, 0.47)
-    }
-    for (const t of world.tiles)
-      if (t.window && can(t.at)) {
-        const { x, y } = center(t.at)
-        glow(x, y + 30, 56, style === 'morning' ? '#fffbc7' : '#5499ff', 0.4)
-        for (let i = 0; i < 60; i++)
-          R(x - 7 + Math.floor(i / 5), y + 4 + i, 16, 1, style === 'morning' ? '#ffffbb44' : '#98dcff24')
-      }
-    L.globalCompositeOperation = 'source-over'
-    for (const o of world.props)
-      if (can(o.at)) {
-        const { x, y } = center(o.at)
-        if (o.wall) R(x - 10, y - 10, 20, 20, '#1c142d')
-        else {
-          disc(x, y, 10, '#181125')
-          ringPx(x, y, 8 + Math.sin(now / 300), '#8868b6')
-        }
-      }
-    for (const t of world.tiles)
-      if (t.haze && can(t.at)) {
-        const clue = center(t.at)
-        for (let i = 0; i < 10; i++)
-          shade(
-            clue.x + 7 * Math.sin(i * 2 + now / 600),
-            clue.y - ((i * 7 + now / 110) % 14),
-            3,
-            '#ab60ff',
-            0.42,
-          )
-      }
-    if (outline != null && hover != null && !publicView) {
-      for (const { at, edge } of region(s, outline, hover).cells) {
-        const p = center(at)
-        R(p.x - 11, p.y - 11, T, T, edge ? '#8af6dc88' : '#8af6dc33')
-      }
-    }
-    if (!publicView) {
-      if (hover != null && paths?.get(hover))
-        for (const k of paths.get(hover)) {
-          const { x, y } = center(k)
-          disc(x, y, 2, '#87e6c3')
-        }
-      for (const k of [hover, focus])
-        if (k != null) {
-          const { x, y } = center(k)
-          L.strokeStyle = k === focus ? '#fbc26f' : '#b3ddd3'
-          L.strokeRect(x - 10.5, y - 10.5, 21, 21)
-        }
-      if (range !== undefined) {
-        const { x, y } = center(s.cast[s.active].at),
-          r = (range * 3 + 1.5) * T
-        L.strokeStyle = '#e0b662'
-        L.strokeRect(x - r, y - r, r * 2, r * 2)
-      }
-    }
-    const labels = [],
-      actor = act?.actor ?? s.active
+    const visList = world.tiles.map((t) => (can(t.at) ? t : null))
+    const visAt = (k) => (k >= 0 && k < visList.length ? visList[k] : null)
+    const visAt2d = (gx, gy) => (gx >= 0 && gx < W && gy >= 0 && gy < height ? visList[gy * W + gx] : null)
+    visAt2d.width = W
+
+    const actor = act?.actor ?? s.active
     const start = center(before.cast[actor]?.at ?? 0)
     const end = center(
       act?.point || act?.path
@@ -692,7 +529,9 @@ export function renderer(canvas, trial) {
     const allowed = (a) => a && can(a.at) && (!publicView || !a.hidden)
     const showAct =
       act && allowed(world.cast[actor]) && (!act.target || allowed(world.cast[act.target])) && can(act.at)
-    const seen = new Map()
+
+    const seen = new Map(),
+      actorEntries = []
     for (const c of Object.values(world.cast)) {
       if (!allowed(c)) continue
       const id = c.id,
@@ -749,26 +588,510 @@ export function renderer(canvas, trial) {
       if (id === actor && showAct && p.rush && !act.object) {
         face += 0.48 * p.crouch - 0.22 * p.reach
         pose.arm2 = 0.38 * p.crouch - 0.36 * p.reach
-        if (p.send > 0.58 && p.phase === 0) {
-          for (const side of [-1, 1]) {
-            const tip = offset(pos, theta + side * 1.57, 6)
-            const trail = offset(tip, theta, -(5 + 9 * p.reach))
-            seg(trail.x, trail.y, tip.x, tip.y, '#ffdf9988')
-          }
-        }
       }
       const { x, y } = pos
       if (publicView && !can(cell(Math.floor(x / T), Math.floor(y / T), width))) continue
+      const carry = held(world, id).filter((o) => !(act?.object?.id === o.id && u > 0.17))
+      const hitText =
+        e && !act.scene && p.phase > 0
+          ? e.kind === 'miss'
+            ? 'MISS'
+            : e.kind === 'phase'
+              ? 'PHASE'
+              : e.damage
+                ? '−' + e.damage
+                : '✓'
+          : null
+      actorEntries.push({
+        c,
+        id,
+        e,
+        x,
+        y,
+        face,
+        pose,
+        now,
+        flash: !!(e?.damage && p.phase > 0 && p.phase < 0.19),
+        combat: s.combat,
+        acting: id === actor && showAct,
+        carry,
+        overlap,
+        hitText,
+        hitPhase: p?.phase ?? 0,
+      })
+    }
+
+    if (activeMode !== 'flat') {
+      const drawPocketSprite = (targetCtx, entry, sx, sy, k, boardAz) => {
+        const lying = entry.c.hp <= 0 || entry.c.prone
+        sc.clearRect(0, 0, 64, 64)
+        sc.save()
+        sc.imageSmoothingEnabled = false
+        const liftY = entry.pose.h ? entry.pose.h : 0
+        const crouchY = entry.pose.crouch > 0.5 ? 1 : 0
+        sc.translate(32, 36 + crouchY)
+        if (entry.c.curse) {
+          const id = pocketCurse(entry.c),
+            d = curseSize[id]
+          if (lying) sc.rotate(Math.PI / 2)
+          else if (Math.cos(entry.face + boardAz) < 0) sc.scale(-1, 1)
+          pocketArt().art.figure(sc, id, 0, entry.now, entry.acting ? 'Signature' : entry.pose.walk ? 'Move' : 'Idle')
+          sc.restore()
+          const pxScale = Math.max(0.55, (k / T) * 1.12)
+          const drawW = 64 * pxScale
+          targetCtx.save()
+          targetCtx.imageSmoothingEnabled = false
+          targetCtx.drawImage(scratch, Math.round(sx - drawW / 2), Math.round(sy - (36 + d * 0.25) * pxScale), drawW, drawW)
+          targetCtx.restore()
+        } else {
+          const stride = entry.pose.walk ? Math.sin(entry.pose.walk) : 0
+          const extend = Math.max(-0.5, Math.min(1.2, Math.max(entry.pose.arm || 0, entry.pose.arm2 || 0)))
+          if (lying) sc.rotate(Math.PI / 2)
+          fieldAvatar(sc, pocketPerson(entry.c), POCKET, lying ? Math.PI / 2 : entry.face + boardAz, entry.now, {
+            stride,
+            ready: entry.combat && !lying ? 1 : 0,
+            extend: lying ? 0 : extend,
+          })
+          sc.restore()
+          const pxScale = Math.max(0.55, (k / T) * 1.22)
+          const drawW = 64 * pxScale
+          targetCtx.save()
+          targetCtx.imageSmoothingEnabled = false
+          targetCtx.drawImage(scratch, Math.round(sx - drawW / 2), Math.round(sy - 45 * pxScale - liftY), drawW, drawW)
+          targetCtx.restore()
+        }
+        if (entry.flash) {
+          targetCtx.save()
+          targetCtx.globalAlpha = 0.5
+          targetCtx.fillStyle = '#ffffff'
+          targetCtx.beginPath()
+          targetCtx.arc(sx, sy - k * 0.45, k * 0.35, 0, TAU)
+          targetCtx.fill()
+          targetCtx.restore()
+        }
+        if (entry.carry.length) {
+          const heldItem = entry.carry.at(-1)
+          targetCtx.fillStyle = heldItem.kind === 'lamp' && !heldItem.off ? '#ffbb59' : '#d8914a'
+          targetCtx.fillRect(Math.round(sx + k * 0.2), Math.round(sy - k * 0.4), Math.max(4, Math.round(k * 0.18)), Math.max(4, Math.round(k * 0.18)))
+        }
+      }
+      const drawEffectsAt =
+        showAct && !act.path
+          ? (pStart, pEnd, cam) => {
+              const fx = recipe(act),
+                miss = act.events[0]?.kind === 'miss'
+              const A = act.origin != null ? cam.project((act.origin % W) + 0.5, Math.floor(act.origin / W) + 0.5, 0.35) : pStart
+              const B = pEnd
+              if (act.object) {
+                const landP = cam.project((act.landing % W) + 0.5, Math.floor(act.landing / W) + 0.5, 0.15)
+                if (u > 0.17 && u < 0.72) {
+                  const q = clamp((u - 0.17) / 0.55)
+                  const ox = mix(A.sx, landP.sx, q),
+                    oy = mix(A.sy, landP.sy, q) - (act.operation === 'throw' ? Math.sin(q * Math.PI) * 32 : 0)
+                  ctx.fillStyle = act.object.kind === 'lamp' && !act.object.off ? '#ffbb59' : '#d8914a'
+                  ctx.fillRect(Math.round(ox - 6), Math.round(oy - 6), 12, 12)
+                }
+                if (u > 0.72 && act.operation === 'throw') {
+                  ctx.save()
+                  ctx.scale(2, 2)
+                  effects(pixels(ctx), fx, { x: A.sx / 2, y: A.sy / 2 }, { x: landP.sx / 2, y: landP.sy / 2 }, p, false, now)
+                  ctx.restore()
+                }
+                return
+              }
+              ctx.save()
+              ctx.scale(2, 2)
+              effects(
+                pixels(ctx),
+                fx,
+                { x: A.sx / 2, y: A.sy / 2 },
+                miss ? offset({ x: B.sx / 2, y: B.sy / 2 }, angle({ x: A.sx, y: A.sy }, { x: B.sx, y: B.sy }) - 1.57, 9) : { x: B.sx / 2, y: B.sy / 2 },
+                p,
+                act.flash,
+                now,
+              )
+              ctx.restore()
+            }
+          : null
+
+      lastCamera = render25dFrame(ctx, {
+        world,
+        width: W,
+        height,
+        T,
+        theme,
+        style,
+        can,
+        publicView,
+        cinematic,
+        grid,
+        zoom,
+        viewMode: activeMode,
+        camOpts,
+        quality,
+        now,
+        act,
+        before,
+        u,
+        contact,
+        hover,
+        focus,
+        paths,
+        range,
+        outline,
+        region,
+        routes,
+        drag,
+        target,
+        s,
+        poseData: { allowed, actors: actorEntries, start, end },
+        drawPocketSprite,
+        drawEffectsAt,
+        drawLabel: label,
+      })
+      if (showAct && act.flash && p.phase > 0) label(w / 2, 20, 'BLACK FLASH', '#ff4868', 13)
+      return
+    }
+    lastCamera = null
+    const wallLike = (k) => {
+      const z = visAt(k)
+      return !!z && (z.kind === 'wall' || z.kind === 'door')
+    }
+    const matOf = (n) => (n && n.kind !== 'wall' && n.kind !== 'door' ? n.material ?? world.rooms[n.room]?.material : null)
+    const paintQuadMat = (qx, qy, qw, qh, material, k, gx, gy) => {
+      R(qx, qy, qw, qh, theme[material])
+      if (material === 'oak') {
+        for (let j = 0; j < 2; j++) {
+          const y0 = qy + j * 5
+          R(qx, y0, qw, 1, '#130e2124')
+          if ((k + j) % 2 === 0) R(qx + ((j * 3 + gx) % 5), y0 + 2, Math.min(5, qw), 1, '#351a2824')
+        }
+      } else if (material === 'brick') {
+        R(qx, qy + 5, qw, 1, '#130e2124')
+      } else if (material === 'tile' && (gx + gy) % 2 === 0) {
+        R(qx, qy, qw, qh, '#b9eee810')
+      }
+    }
+    const paintWallQuadrants = (t, x, y, gx, gy) => {
+      const k = t.at
+      const nN = visAt(k - W),
+        nS = visAt(k + W),
+        nW = gx > 0 ? visAt(k - 1) : null,
+        nE = gx < W - 1 ? visAt(k + 1) : null
+      const pick = (cands) => {
+        for (const n of cands) {
+          const m = matOf(n)
+          if (m) return m
+        }
+        return null
+      }
+      const qNW = pick([nN, nW, gx > 0 ? visAt(k - W - 1) : null])
+      const qNE = pick([nN, nE, gx < W - 1 ? visAt(k - W + 1) : null])
+      const qSW = pick([nS, nW, gx > 0 ? visAt(k + W - 1) : null])
+      const qSE = pick([nS, nE, gx < W - 1 ? visAt(k + W + 1) : null])
+      if (qNW) paintQuadMat(x, y, 11, 11, qNW, k, gx, gy)
+      if (qNE) paintQuadMat(x + 11, y, 11, 11, qNE, k + 1, gx, gy)
+      if (qSW) paintQuadMat(x, y + 11, 11, 11, qSW, k + 2, gx, gy)
+      if (qSE) paintQuadMat(x + 11, y + 11, 11, 11, qSE, k + 3, gx, gy)
+    }
+    const paintFloorTile = (t, x, y, gx, gy) => {
+      const k = t.at
+      const material = matOf(t) ?? 'stone'
+      R(x, y, T, T, theme[material])
+      if (material === 'oak') {
+        for (let j = 0; j < 4; j++) {
+          const y0 = y + Math.floor((j * T) / 4)
+          R(x, y0, T, 1, '#130e2124')
+          if (j % 2 === 0) R(x, y0 + 1, T, 1, '#ffd68712')
+          if ((gx + j) % 3 === 0) R(x + ((j * 7 + gx * 5) % 18), y0, 1, 5, '#100c2128')
+          if ((k + j) % 2 === 0) R(x + ((j * 5 + k) % 13), y0 + 3, 6, 1, '#351a2824')
+        }
+      } else if (material === 'brick') {
+        for (let j = 0; j < 4; j++) {
+          const y0 = y + Math.floor((j * T) / 4)
+          const seam = (x + j * 11 + gx * 3) % 21
+          R(x, y0, T, 1, '#130e2128')
+          R(x + seam, y0, 1, 5, '#100c2128')
+          if ((k + j) % 2 === 0) R(x, y0 + 1, seam, 4, '#d54e4314')
+        }
+      } else if (material === 'tile') {
+        if ((gx + gy) % 2 === 0) R(x, y, T, T, '#b9eee812')
+        R(x + 1, y + 1, T - 2, 1, '#ffeed410')
+      } else {
+        if ((k * 7) % 5 === 0) R(x + 2, y + 2, 18, 18, '#ffffff07')
+        if ((k * 11) % 7 === 0) R(x + 4, y + 4, 14, 14, '#0c112214')
+      }
+      if (visAt(k - W)?.kind === 'wall' && visAt(k - W)?.solid) R(x, y, T, 4, '#08061a38')
+      if (gx > 0 && visAt(k - 1)?.kind === 'wall' && visAt(k - 1)?.solid) R(x, y, 3, T, '#07041b30')
+      if (hq) {
+        if (visAt(k + W)?.kind === 'wall' && visAt(k + W)?.solid) R(x, y + T - 3, T, 3, '#08061a24')
+        if (gx < W - 1 && visAt(k + 1)?.kind === 'wall' && visAt(k + 1)?.solid) R(x + T - 3, y, 3, T, '#07041b22')
+      }
+      for (let j = 1; j < 5; j++)
+        R(
+          x + ((k * j * 31) % 20),
+          y + ((k * 7 + j * j * 5) % 20),
+          (j % 2) + 1,
+          1,
+          j % 2 ? '#ffffff08' : '#0c112218',
+        )
+    }
+
+    R(0, 0, w, h, '#0d1018')
+    for (let y = 0; y < h; y += 8)
+      for (let x = 0; x < w; x += 8) if ((x + y) % 16 === 0) R(x, y, 8, 8, '#131623')
+    for (const t of world.tiles) {
+      if (!can(t.at)) continue
+      const { x: X, y: Y } = center(t.at),
+        x = X - 11,
+        y = Y - 11
+      const k = t.at,
+        gx = k % W,
+        gy = Math.floor(k / W)
+      if (t.kind === 'wall' && t.solid) {
+        if (!t.border) paintWallQuadrants(t, x, y, gx, gy)
+        const cW = gx > 0 && wallLike(k - 1),
+          cE = gx < W - 1 && wallLike(k + 1),
+          cN = wallLike(k - W),
+          cS = wallLike(k + W)
+        const cap = t.border ? '#424050' : '#6f6c80'
+        const core = t.border ? '#2c2b38' : t.cladding ?? (t.facade && world.site ? world.site.cladding : theme.wall)
+        if (!cS) R(x + (cW ? 0 : 6), y + 14, T - (cW ? 0 : 6) - (cE ? 0 : 6), 5, '#09071444')
+        // Thin architectural wall core (8px wide centered) + connected arms
+        R(x + 6, y + 6, 10, 10, '#171721')
+        if (cW) R(x, y + 6, 7, 10, '#171721')
+        if (cE) R(x + 15, y + 6, 7, 10, '#171721')
+        if (cN) R(x + 6, y, 10, 7, '#171721')
+        if (cS) R(x + 6, y + 15, 10, 7, '#171721')
+
+        R(x + 7, y + 7, 8, 8, cap)
+        if (cW) R(x, y + 7, 8, 8, cap)
+        if (cE) R(x + 14, y + 7, 8, 8, cap)
+        if (cN) R(x + 7, y, 8, 8, cap)
+        if (cS) R(x + 7, y + 14, 8, 8, cap)
+
+        R(x + 8, y + 8, 6, 6, core)
+        if (cW) R(x, y + 8, 8, 6, core)
+        if (cE) R(x + 14, y + 8, 8, 6, core)
+        if (cN) R(x + 8, y, 6, 8, core)
+        if (cS) R(x + 8, y + 14, 6, 8, core)
+
+        if (!cS && !t.border) {
+          const fw = (cE ? 22 : 16) - (cW ? 0 : 6),
+            fx = x + (cW ? 0 : 6)
+          R(fx, y + 14, fw, 4, core)
+          R(fx, y + 14, fw, 1, '#d8c8b355')
+          R(fx, y + 17, fw, 1, '#171421aa')
+        }
+        if (t.facade) {
+          const trimCol = t.trim ?? world.site?.trim ?? '#779ab4'
+          R(x + 10, y + 10, 2, 2, trimCol)
+          if (cW) R(x, y + 10, 11, 2, trimCol)
+          if (cE) R(x + 11, y + 10, 11, 2, trimCol)
+          if (cN) R(x + 10, y, 2, 11, trimCol)
+          if (cS) R(x + 10, y + 11, 2, 11, trimCol)
+        }
+        if (t.window) {
+          if ((cN || cS) && !(cW || cE)) {
+            R(x + 7, y + 3, 8, 16, '#17252e')
+            R(x + 8, y + 4, 6, 14, '#598390')
+            R(x + 8, y + 10, 6, 2, '#18222d')
+          } else {
+            R(x + 3, y + 7, 16, 8, '#17252e')
+            R(x + 4, y + 8, 14, 6, '#598390')
+            R(X - 1, y + 8, 2, 6, '#18222d')
+          }
+        }
+        if (t.damage === 'peek') {
+          if ((cN || cS) && !(cW || cE)) R(x + 6, y + 8, 10, 6, '#0d1018')
+          else R(x + 8, y + 6, 6, 10, '#0d1018')
+          R(X - 1, Y - 1, 2, 2, '#ffe69c88')
+        } else if (t.damage) {
+          for (let j = 0; j < 4; j++)
+            seg(X, Y, X + Math.cos(j * 1.4) * 5, Y + Math.sin(j * 1.4) * 5, '#171822')
+          disc(X, Y, 2, '#0d1018')
+        }
+        continue
+      }
+      if (t.kind === 'door' || t.kind === 'wall') paintWallQuadrants(t, x, y, gx, gy)
+      else paintFloorTile(t, x, y, gx, gy)
+      if (t.kind === 'wall')
+        for (let j = 0; j < 11; j++)
+          disc(X + Math.cos(j * 8) * 8, Y + Math.sin(j * 3) * 7, (j % 2) + 1, '#8d8180')
+      if (t.kind === 'door') {
+        L.save()
+        if (doorVertical(visList, W, t)) {
+          L.translate(X, Y)
+          L.rotate(Math.PI / 2)
+          L.translate(-X, -Y)
+        }
+        R(x, y + 6, 4, 10, '#171721')
+        R(x + 18, y + 6, 4, 10, '#171721')
+        R(x, y + 7, 3, 8, '#74728a')
+        R(x + 19, y + 7, 3, 8, '#74728a')
+        R(x + 4, y + 9, 14, 4, '#a08a6a44')
+        if (t.solid) {
+          R(x + 3, y + 9, 16, 4, '#d8914a')
+          R(x + 4, y + 9, 14, 1, '#ffce84')
+          R(x + 15, y + 10, 2, 2, '#fff1b2')
+        } else {
+          R(x + 5, y + 2, 2, 2, '#6dc0a566')
+          R(x + 8, y + 4, 2, 2, '#6dc0a566')
+          L.save()
+          L.translate(x + 4, y + 10)
+          L.rotate(-1.12)
+          R(0, -1, 14, 3, '#6dc0a5')
+          R(0, -1, 14, 1, '#b8f5dc')
+          L.restore()
+        }
+      }
+      if (t.braced) {
+        R(x + 3, y + 13, 16, 3, '#462932')
+        R(x + 3, y + 13, 16, 1, '#ffe681')
+        for (const i of [4, 15]) R(x + i, y + 12, 3, 5, '#9994a3')
+      }
+      if (t.kind === 'door') {
+        if (t.wedge) R(x + 5, y + 6, 4, 7, '#fff776')
+        L.restore()
+      }
+      if (!publicView && t.note) R(x + 16, y + 2, 4, 4, '#80ffd4')
+      if (t.stairs) {
+        for (let j = 0; j < 4; j++) {
+          R(x, y + 5 * j, T, 4, '#696371')
+          R(x, y + 5 * j, T, 1, '#9895a1')
+        }
+      }
+      if (grid) {
+        R(x, y, 1, T, '#f2dfbf14')
+        R(x, y, T, 1, '#f2dfbf14')
+        R(x, y, 2, 1, '#f2dfbf42')
+        R(x, y, 1, 2, '#f2dfbf42')
+      }
+      if (!publicView && paths?.has(k) && s.combat) R(x + 1, y + 1, 21, 21, '#63e8cc20')
+    }
+    const visObjMap = new Map()
+    for (const o of world.objects) {
+      if (!o.carrier && can(o.at) && present(o)) visObjMap.set(o.at, o)
+    }
+    const lights = []
+    for (const o of world.objects) {
+      if (o.carrier || !can(o.at) || !present(o)) continue
+      const moving = act?.object?.id === o.id && u > 0.17 && u < contact(act)
+      if (moving && o.kind !== 'shelf') continue
+      const { x, y } = center(o.at)
+      const yaw = furnitureYaw(visAt2d, visObjMap, o, o.at % W, Math.floor(o.at / W))
+      item(
+        o.kind,
+        x,
+        y,
+        o.count - Number(moving),
+        o.off,
+        o.cover,
+        o.covers ?? o.contents?.map((c) => c.cover),
+        yaw,
+      )
+      if (o.kind === 'lamp' && !moving && !o.off) lights.push({ x, y })
+    }
+    for (const o of world.objects)
+      if (o.carrier && o.count && o.kind === 'lamp' && !o.off && world.cast[o.carrier])
+        lights.push(center(world.cast[o.carrier].at))
+    if (style !== 'morning') R(0, 0, w, h, style === 'violet' ? '#08041f66' : '#15143130')
+    function glow(x, y, r, c, power) {
+      const g = L.createRadialGradient(x, y, 0, x, y, r)
+      g.addColorStop(0, c)
+      g.addColorStop(1, c + '00')
+      L.globalAlpha = power
+      L.fillStyle = g
+      L.fillRect(x - r, y - r, r * 2, r * 2)
+      L.globalAlpha = 1
+    }
+    L.globalCompositeOperation = 'screen'
+    for (const { x, y } of lights) {
+      if (hq) {
+        glow(x, y, style === 'morning' ? 36 : 68, theme.light, 0.31 + 0.022 * Math.sin(now / 540 + x))
+        glow(x, y, 22, theme.light, 0.48)
+      } else {
+        glow(x, y, style === 'morning' ? 30 : 54, theme.light, 0.32)
+      }
+    }
+    const labels = []
+    for (const t of visList) {
+      if (!t) continue
+      if (t.window && t.solid) {
+        const { x, y } = center(t.at)
+        const gx = t.at % W,
+          gy = Math.floor(t.at / W)
+        const { dx, dy } = windowInwardDir(visAt2d, world.site?.outside ?? null, gx, gy)
+        const drift = hq ? 0.88 + 0.12 * Math.sin(now / 2400 + gx * 0.7 + gy * 0.4) : 1
+        const glowCol = style === 'morning' ? '#fff3b8' : style === 'violet' ? '#7d92ff' : '#7eb6ff'
+        glow(x + dx * 12, y + dy * 12, (hq ? 46 : 36) * drift, glowCol, (style === 'morning' ? 0.32 : 0.25) * drift)
+      }
+    }
+    L.globalCompositeOperation = 'source-over'
+    for (const o of world.props)
+      if (can(o.at)) {
+        const { x, y } = center(o.at)
+        if (o.wall) R(x - 10, y - 10, 20, 20, '#1c142d')
+        else {
+          disc(x, y, 10, '#181125')
+          ringPx(x, y, 8 + Math.sin(now / 300), '#8868b6')
+        }
+      }
+    for (const t of world.tiles)
+      if (t.haze && can(t.at)) {
+        const clue = center(t.at)
+        for (let i = 0; i < 10; i++)
+          shade(
+            clue.x + 7 * Math.sin(i * 2 + now / 600),
+            clue.y - ((i * 7 + now / 110) % 14),
+            3,
+            '#ab60ff',
+            0.42,
+          )
+      }
+    if (outline != null && hover != null && !publicView) {
+      for (const { at, edge } of region(s, outline, hover).cells) {
+        const p = center(at)
+        R(p.x - 11, p.y - 11, T, T, edge ? '#8af6dc88' : '#8af6dc33')
+      }
+    }
+    if (!publicView) {
+      if (hover != null && paths?.get(hover))
+        for (const k of paths.get(hover)) {
+          const { x, y } = center(k)
+          disc(x, y, 2, '#87e6c3')
+        }
+      for (const k of [hover, focus])
+        if (k != null) {
+          const { x, y } = center(k)
+          L.strokeStyle = k === focus ? '#fbc26f' : '#b3ddd3'
+          L.strokeRect(x - 10.5, y - 10.5, 21, 21)
+        }
+      if (range !== undefined) {
+        const { x, y } = center(s.cast[s.active].at),
+          r = (range * 3 + 1.5) * T
+        L.strokeStyle = '#e0b662'
+        L.strokeRect(x - r, y - r, r * 2, r * 2)
+      }
+    }
+    for (const entry of actorEntries) {
+      const { c, id, x, y, face, pose, flash, combat, acting, carry, overlap, hitText, hitPhase } = entry
       shade(x + 1, y + 3, 8, '#090916', 0.55)
       if (id === s.active && !publicView) ringPx(x, y, 10, '#6df3c0')
       if (!publicView && id === target) ringPx(x, y, 10, '#ffbd68')
-      pocket(c, x, y, face, pose, now, !!(e?.damage && p.phase > 0 && p.phase < 0.19), s.combat, id === actor && showAct)
-      const carry = held(world, id).filter((o) => !(act?.object?.id === o.id && u > 0.17))
+      if (acting && p.rush && !act.object && p.send > 0.58 && p.phase === 0) {
+        for (const side of [-1, 1]) {
+          const tip = offset({ x, y }, theta + side * 1.57, 6)
+          const trail = offset(tip, theta, -(5 + 9 * p.reach))
+          seg(trail.x, trail.y, tip.x, tip.y, '#ffdf9988')
+        }
+      }
+      pocket(c, x, y, face, pose, now, flash, combat, acting)
       if (carry.length) {
         const heldItem = carry.at(-1)
         item(heldItem.kind, x + 8, y + 5, 1, heldItem.off, heldItem.cover)
       }
-      if (s.combat) {
+      if (s.combat && !cinematic) {
         R(x - 8, y - 13, 16, 2, '#120d17')
         R(x - 8, y - 13, Math.round((16 * c.hp) / c.hpMax), 2, '#f75467')
       }
@@ -802,6 +1125,8 @@ export function renderer(canvas, trial) {
         [right, y + 3],
         [x, y + 29],
         [x, y - 31],
+        [x, y - 39],
+        [x, y + 40],
       ]
       const anchor = choices.find(
         ([u, v]) =>
@@ -809,6 +1134,8 @@ export function renderer(canvas, trial) {
           u <= w - half &&
           v >= 9 &&
           v < h &&
+          !visList.some((t) => t && (t.window || t.damage || t.kind === 'door') &&
+            Math.abs(center(t.at).x - u) < half + 7 && Math.abs(center(t.at).y - v) < 13) &&
           !labels.some(
             ([lx, ly, text]) => Math.abs(lx - u) < text.length * 2.7 + half && Math.abs(ly - v) < 10,
           ) &&
@@ -829,14 +1156,7 @@ export function renderer(canvas, trial) {
           ),
       )
       labels.push([...(anchor ?? [x, baseline]), caption, c.color, 9])
-      if (e && !act.scene && p.phase > 0)
-        labels.push([
-          x,
-          y - 16 - 10 * p.phase,
-          e.kind === 'miss' ? 'MISS' : e.kind === 'phase' ? 'PHASE' : e.damage ? '−' + e.damage : '✓',
-          '#fff4ce',
-          10,
-        ])
+      if (hitText) labels.push([x, y - 16 - 10 * hitPhase, hitText, '#fff4ce', 10])
     }
     if (showAct && !act.path) {
       const fx = recipe(act),
@@ -951,6 +1271,22 @@ export function renderer(canvas, trial) {
     ctx.translate(-2 * view.x, -2 * view.y)
     ctx.imageSmoothingEnabled = false
     ctx.drawImage(layer, 0, 0, w * 2, h * 2)
+    if (hq && !cinematic) {
+      ctx.save()
+      ctx.setTransform(1, 0, 0, 1, 0, 0)
+      const cw = ctx.canvas.width,
+        ch = ctx.canvas.height
+      const vig = ctx.createRadialGradient(cw * 0.5, ch * 0.5, Math.min(cw, ch) * 0.36, cw * 0.5, ch * 0.5, Math.max(cw, ch) * 0.72)
+      vig.addColorStop(0, 'rgba(5,6,12,0)')
+      vig.addColorStop(1, 'rgba(5,6,12,0.18)')
+      ctx.fillStyle = vig
+      ctx.fillRect(0, 0, cw, ch)
+      ctx.restore()
+    }
+    if (cinematic) {
+      ctx.restore()
+      return
+    }
     for (const [r, room] of world.rooms.entries()) {
       if (room?.label == null || !can(room.label) || (publicView && !world.shown.includes(r) && !world.known?.includes(r)))
         continue
@@ -981,13 +1317,25 @@ export function renderer(canvas, trial) {
     }
   }
   function hit(ev) {
-    const r = canvas.getBoundingClientRect(),
-      x = clamp(view.x + (((ev.clientX - r.left) / r.width) * w) / view.z, 0, w - 1),
+    const r = canvas.getBoundingClientRect()
+    if (activeMode !== 'flat' && lastCamera) {
+      const sx = ((ev.clientX - r.left) / r.width) * canvas.width
+      const sy = ((ev.clientY - r.top) / r.height) * canvas.height
+      const { wx, wy } = lastCamera.unproject(sx, sy)
+      const gx = Math.max(0, Math.min(width - 1, Math.floor(wx)))
+      const gy = Math.max(0, Math.min(lastCamera.height - 1, Math.floor(wy)))
+      return { x: clamp(wx * T, 0, w - 1), y: clamp(wy * T, 0, h - 1), at: cell(gx, gy, width) }
+    }
+    const x = clamp(view.x + (((ev.clientX - r.left) / r.width) * w) / view.z, 0, w - 1),
       y = clamp(view.y + (((ev.clientY - r.top) / r.height) * h) / view.z, 0, h - 1)
     return { x, y, at: cell(Math.floor(x / T), Math.floor(y / T), width) }
   }
   // Canvas pixel position of a cell centre under the current camera, for overlays.
   function screen(k) {
+    if (activeMode !== 'flat' && lastCamera) {
+      const p = lastCamera.project((k % width) + 0.5, Math.floor(k / width) + 0.5, 0)
+      return { x: p.sx, y: p.sy, size: p.k }
+    }
     const c = center(k)
     return { x: (c.x - view.x) * 2 * view.z, y: (c.y - view.y) * 2 * view.z, size: T * 2 * view.z }
   }

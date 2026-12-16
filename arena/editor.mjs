@@ -93,8 +93,10 @@ export function addFigure(s, at, spec) {
       !Object.values(s.cast).some((a) => a.name.toLowerCase() === name.toLowerCase()),
     'Choose a unique name up to 22 characters.',
   )
-  const id = 'npc' + ++s.sequence
-  const a = fighter({ ...spec, name, id, at, team: spec.curse ? 'curse' : 'class' })
+  // Per-floor object counters can coincide. Seat identities must survive travel.
+  const id = 'npc' + crypto.randomUUID().replaceAll('-', '')
+  s.sequence++
+  const a = fighter({ ...spec, name, id, at, team: spec.curse || spec.hostile ? 'curse' : 'class' })
   s.cast[id] = {
     ...a,
     width: s.width,

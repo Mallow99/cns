@@ -1,15 +1,25 @@
 import { attachPrep } from './prep.mjs'
-import { $, make, box, select, review } from './review.mjs'
+import { $, make, box, select, review as actionReview } from './review.mjs'
 import { held, reachable, onFloor, noun, palette } from './objects.mjs'
 import { plans } from './plans.mjs'
-import { session, restore, slots, save } from './session.mjs'
+import { interceptions } from './interceptions.mjs'
+import { preparation } from './preparation.mjs'
+import { settings, candidates, generate, interior } from './locations.mjs'
+import { outcomeEditor } from './major.mjs'
+import { resolveOutcome } from './outcome.mjs'
+import { screening } from './screening.mjs'
+import { travelPicker } from './travel.mjs'
+import { destination, traceRoute, overrun, encounterHint } from './world.mjs'
+import { arrival, session, restore, slots, save } from './session.mjs'
 import { addRoom, addFigure, materials, paint } from './editor.mjs'
 import { publicFrame } from './projection.mjs'
-import { perceive, setSees, party, places, wholeFloor } from './seats.mjs'
+import { perceive, setSees, party, places, wholeFloor, samePlace, placeId } from './seats.mjs'
 
 import { context, proposal } from './advice.mjs'
 
 import { renderer, duration } from './render.mjs'
+import { createSoundtrack } from './music.mjs'
+import { detectDeviceQuality, readQualitySetting, writeQualitySetting, resolveQuality } from './quality.mjs'
 import { door, move, walk, visible, reveal, speed, degree, breakWall, routes, gap, passable } from './court.mjs'
 import {
   floor,
@@ -21,13 +31,14 @@ import {
   scenePlan,
   actions,
   bankOptions,
-  startCombat,
+  startCombat, joinCombat,
   nextTurn,
   randomDie,
   portable,
 } from './fight.mjs'
 import { check, integer, threat } from '../core/rules.mjs'
 import { library } from '../content/techniques.mjs'
+import { curses, curseById } from '../content/curses.mjs'
 import { rules } from '../content/rules.mjs'
 export async function run(channel) {
   let failure = false
@@ -50,6 +61,15 @@ export async function run(channel) {
     placing = false,
     zoom = null,
     grid = true,
+    viewMode = ['flat', 'tilt', 'angle'].includes(new URLSearchParams(location.search).get('view'))
+      ? new URLSearchParams(location.search).get('view')
+      : 'flat',
+    camAz = null,
+    targetAz = null,
+    camEl = null,
+    targetEl = null,
+    camZoom = 1,
+    orbiting = null,
     paths,
     mode = null,
     motion = null,
@@ -88,12 +108,27 @@ export async function run(channel) {
         tell('Local save failed. Keep this tab open.')
       })
   }
+  const workshop = preparation(book, generate)
+  let nearby = []
+  let forecasting, origin
+  function forecast() {
+    const signals = requests.filter(r => r.kind === 'say' && r.place === placeId(s) &&
+      ['pending','taken'].includes(r.status)).map(r=>r.text)
+    nearby = candidates(s, book.locations, signals, origin === placeId(s) ? nearby : [])
+    origin = placeId(s)
+    forecasting = workshop.expand(origin, nearby).then(results => {
+      if (results.some(r=>r.status === 'rejected' && r.reason?.name !== 'AbortError'))
+        tell('Some locations could not be prepared. Manual travel still works.')
+    })
+  }
   function show(view, play = false) {
-    if (s.key !== view.s.key) zoom = null
+    const switched = !samePlace(s, view.s)
+    if (switched) zoom = null
     ;({ s, focus, target, last } = view)
     mode = drag = hover = null
     placing = false
     motion = play && last ? { ...last, start: performance.now() } : null
+    forecast()
     update()
     persist()
   }
@@ -124,9 +159,10 @@ export async function run(channel) {
     $('reroll').hidden = true
     $('close').onclick = () => panel.close()
     const submit = init(form)
-    $('approve').onclick = () => {
+    $('approve').onclick = async () => {
       try {
-        submit()
+        const result = submit()
+        if (result?.then) await result
         panel.close()
       } catch (e) {
         $('summary').textContent = e.message
@@ -150,13 +186,14 @@ export async function run(channel) {
       make(
         form,
         'p',
-        'Enter each player’s natural d20 or roll here. Concealed figures stay out of the order until revealed.',
+        'Enter natural d20 rolls. Leave anyone outside the encounter blank.',
       )
-      return () =>
-        commit(
-          startCombat(s, Object.fromEntries(entries.map(([id, el]) => [id, +el.value]))),
-          'Initiative · ' + entries.map(([id, el]) => s.cast[id].name + ' ' + el.value).join(' / '),
-        )
+      return () => {
+        const participants = entries.filter(([, el]) => el.value !== '')
+        const rolls = Object.fromEntries(participants.map(([id, el]) => [id, +el.value]))
+        commit(startCombat(s, rolls, Object.keys(rolls)),
+          'Initiative · ' + participants.map(([id, el]) => s.cast[id].name + ' ' + el.value).join(' / '))
+      }
     })
   }
   function wall(k, reinforced = true, reason) {
@@ -207,12 +244,96 @@ export async function run(channel) {
       },
     )
   }
+  let resolvedEvent
+  function majorEvent() {
+    check(!curtain && !editing && !motion && !preview, 'Resume a settled live table first.')
+    const state = s, source = actor()
+    check(source.hp && !source.hidden && !source.dead, 'Select a conscious source.')
+    modal('Resolve a major event', source.name + ' · ' + (source.ce ?? 0) + ' CE', form => {
+      const read = outcomeEditor(form,state,$('words').value)
+      const pending = () => requests.filter(r=>r.intercept && r.status === 'pending' && !handled.has(r.id))
+      const editor = interceptions(form,state,source.id,pending,book.liveFloors)
+      activeReview = editor
+      $('panel').addEventListener('close',()=>{ if(activeReview===editor) activeReview=null },{once:true})
+      $('approve').textContent = 'Hold views and resolve'
+      return async () => {
+        const ruling = read()
+        const ids = pending().map(r=>r.id)
+        const priorHold = heldStage
+        $('approve').disabled = true
+        $('form').inert = true
+        try {
+          await publication
+          check(s === state && approved === sent && activeReview === editor, 'Table changed. Review again.')
+          if (!heldStage) await changeHold('hold', ids)
+          check(heldStage && s === state && editor === activeReview &&
+            JSON.stringify(ids) === JSON.stringify(pending().map(r=>r.id)), 'Wait for the hold and check interceptions.')
+          const outcome = editor.resolve(book.propose(snapshot(), ruling.title),
+            n=>({state:resolveOutcome(n,ruling)}))
+          show(outcome.view)
+          for (const [id,status] of outcome.replies) resolve(id,status)
+          $('words').value = ''
+          await publication
+          if (!outcome.stop) {
+            resolvedEvent = { state:s, title:ruling.title, source:source.id }
+            tell('Event resolved. Open Cinema to review a cut or release player views.')
+          } else {
+            if (!priorHold) await changeHold('release')
+            tell('Interception stopped the event.')
+          }
+        } finally {
+          $('form').inert = false
+          $('approve').disabled = false
+        }
+      }
+    })
+  }
+  $('major').onclick = () => attempt(majorEvent)
   function improv(text) {
     check(text.trim(), 'Describe what the character tries.')
+    if (/\bbinding vow\b/i.test(text) && /\b(explo\w+|burst|detonat\w+|blow up)\b/i.test(text)) return majorEvent()
     const picked = held(s, s.active).length ? undefined : s.objects.find((p) => p.count && p.at === focus)
     const plan = ruling(s, text, target, picked?.id, focus)
     if (plan.cmd?.scene && !plan.aim && plan.cmd.at === actor().at) plan.focus = focus
     present(plan)
+  }
+  let activeReview, pendingApproval = false
+  function review(state, item, accept) {
+    const revision = book.revision
+    const pending = () => requests.filter(r => r.intercept && r.status === 'pending' && !handled.has(r.id))
+    actionReview(state, item, accept, (form, actor) => {
+      const editor = interceptions(form, state, actor, pending, book.liveFloors)
+      activeReview = editor
+      $('panel').addEventListener('close', () => {
+        if (activeReview === editor && !$('panel').open) activeReview = null
+      }, { once: true })
+      return async (unchanged, run) => {
+        check(!pendingApproval, 'Already checking for interceptions.')
+        pendingApproval = true
+        document.querySelector('aside').inert = true
+        try {
+        if (hostSeats) {
+          await publication
+          const ids = pending().map(r => r.id)
+          const response = await fetch('/api/table/resolve', { method: 'POST', headers: dmHeaders,
+            body: JSON.stringify({ checkInterceptions: ids, includeLinked: true, place: placeId(state) }) })
+          check(response.ok && JSON.stringify(ids) === JSON.stringify(pending().map(r => r.id)),
+            'New interception. Review the updated attempts.')
+        }
+        check(activeReview === editor && unchanged() && state === s && revision === book.revision && !motion,
+          'Table or ruling changed. Review before approving.')
+        if (!editor.count) return false
+        const outcome = editor.resolve(book.propose(snapshot(), item.name + ' · interception'), run)
+        show(outcome.view, !outcome.stop)
+        for (const [id, status] of outcome.replies) resolve(id, status)
+        $('words').value = ''
+        return true
+        } finally {
+          pendingApproval = false
+          update()
+        }
+      }
+    })
   }
   function present(plan) {
     if (plan.aim) {
@@ -348,8 +469,20 @@ export async function run(channel) {
     update()
   }
   $('settings').onclick = () =>
-    modal('Movement per Silver', 'Grid · 5 feet per square', (form) => {
+    modal('Table & display settings', 'Grid · 5 feet per square · local graphics', (form) => {
+      const detected = detectDeviceQuality()
+      const qSelect = select(
+        form,
+        'Graphics quality',
+        [
+          ['auto', `Auto (detected: ${detected === 'low' ? 'Low' : 'High'})`],
+          ['high', 'High (dynamic lighting, 4-sided shadows & vignette)'],
+          ['low', 'Low (fast flat shading)'],
+        ],
+        qualitySetting,
+      )
       const input = box(form, 'Base squares + Agility', 'number', s.base)
+      const auto = box(form, 'Allow routine walks in known rooms', 'checkbox', s.autoWalk !== false)
       make(form, 'p', 'Trial rule. Agility also determines tokens. Exploration has no movement limit.')
       const list = make(form, 'p')
       input.oninput = () =>
@@ -357,7 +490,20 @@ export async function run(channel) {
           .map((id) => s.cast[id].name + ' ' + (+input.value + s.cast[id].initiative) * 5 + ' ft')
           .join(' · '))
       input.oninput()
-      return () => change((n) => (n.base = integer(+input.value, 1, 30)), 'Movement scale updated')
+      return () => {
+        qualitySetting = writeQualitySetting(qSelect.value)
+        quality = resolveQuality(qualitySetting)
+        const nextBase = integer(+input.value, 1, 30)
+        const nextAuto = auto.checked
+        if (nextBase !== s.base || nextAuto !== (s.autoWalk !== false)) {
+          change((n) => {
+            n.base = nextBase
+            n.autoWalk = nextAuto
+          }, 'Movement settings updated')
+        } else {
+          tell('Graphics quality: ' + (qualitySetting === 'auto' ? 'Auto (' + quality + ')' : quality))
+        }
+      }
     })
   function toggleFigure(id) {
     const a = s.cast[id]
@@ -367,7 +513,6 @@ export async function run(channel) {
         c.hidden = !c.hidden
         if (!c.hidden) {
           if (!visible(n, c.at) && n.tiles[c.at].room != null) reveal(n, n.tiles[c.at].room)
-          if (n.combat && !n.queue.includes(id)) n.queue.push(id)
         }
       },
       a.name + (a.hidden ? ' revealed' : ' concealed'),
@@ -379,12 +524,53 @@ export async function run(channel) {
       n.combat = false
       n.queue = []
       for (const a of Object.values(n.cast)) a.bank = a.wallet = ''
-      n.active = order.find((id) => !n.cast[id].curse && !n.cast[id].hidden && n.cast[id].hp) ?? n.active
+      n.active = order.find((id) => n.cast[id].team !== 'curse' && !n.cast[id].curse && !n.cast[id].hidden && n.cast[id].hp) ?? n.active
     }, 'Back to exploration')
   $('end').onclick = () => attempt(() => commit(nextTurn(s, $('bank').value), 'Turn ended'))
   $('grid').onclick = () => {
     grid = !grid
     update()
+  }
+  const viewModes = ['flat', 'tilt', 'angle']
+  const viewLabels = { flat: 'View: 3/4', tilt: 'View: 2.5D', angle: 'View: Angle' }
+  const presetCam = (mode) => (mode === 'angle' ? { az: -26, el: 46 } : { az: 0, el: 54 })
+  function resetCamera(mode = viewMode) {
+    const p = presetCam(mode)
+    targetAz = p.az
+    targetEl = p.el
+    if (camAz == null) camAz = p.az
+    if (camEl == null) camEl = p.el
+    camZoom = 1
+  }
+  resetCamera(viewMode)
+  const spinBy = (deg) => {
+    if (viewMode === 'flat') viewMode = 'angle'
+    targetAz = (targetAz ?? presetCam(viewMode).az) + deg
+    update()
+  }
+  $('viewMode').onclick = () => {
+    viewMode = viewModes[(viewModes.indexOf(viewMode) + 1) % viewModes.length]
+    resetCamera(viewMode)
+    camAz = targetAz
+    camEl = targetEl
+    update()
+  }
+  $('rotLeft').onclick = () => spinBy(-45)
+  $('rotRight').onclick = () => spinBy(45)
+  $('rotReset').onclick = () => {
+    resetCamera(viewMode)
+    update()
+  }
+  const soundtrack = createSoundtrack()
+  let qualitySetting = readQualitySetting(),
+    quality = resolveQuality(qualitySetting)
+  const musicModes = ['off', 'soft', 'on']
+  const musicLabels = { off: '♪ Music: Off', soft: '♪ Music: Soft', on: '♪ Music: On' }
+  $('music').onclick = () => {
+    const next = musicModes[(musicModes.indexOf(soundtrack.getMode()) + 1) % musicModes.length]
+    soundtrack.setMode(next)
+    $('music').textContent = musicLabels[next]
+    $('music').className = next === 'off' ? '' : 'on'
   }
   $('place').onclick = () => {
     placing = !placing
@@ -407,17 +593,25 @@ export async function run(channel) {
       update()
     }
   }
-  function reset(key) {
+  function newLocation(key, name, replace = false) {
     const fresh = floor(key)
-    book.commit(snapshot(), fresh)
-    show({ s: fresh, focus: fresh.cast[fresh.active].at, target: null, last: null })
-    zoom = null
-    update()
+    if (name) fresh.name = name
+    show(book.open(snapshot(), arrival(fresh), replace))
   }
   $('reset').onclick = () =>
     modal('Reset ' + s.name + '?', 'Restart from the floor plan', (form) => {
       make(form, 'p', 'This clears all edits on this floor. You can undo the reset.')
-      return () => reset(s.key)
+      return () => {
+        if (s.key !== 'generated') return newLocation(s.key, s.name, true)
+        const clean = interior({ id: s.placeId, type: s.setting, name: s.name })
+        check(Object.values(s.cast).every(a => passable(clean, a.at)), 'Move figures off the original furniture first.')
+        const next = { ...s, ...clean, cast: s.cast, active: s.active, log: s.log }
+        for (const a of party(s)) for (const item of held(s, a.id)) {
+          check(item.origin?.place !== s.placeId && item.origin, 'Return local items before resetting this location.')
+          next.objects.push({ ...item, uid: ++next.sequence, id: next.objects.length })
+        }
+        show(book.open(snapshot(), arrival(next), true))
+      }
     })
   function selectFigure(id) {
     if (s.combat || s.cast[id].curse || s.cast[id].hidden) {
@@ -432,15 +626,44 @@ export async function run(channel) {
     persist()
   }
   if (failure) $('saved').textContent = 'Storage unavailable'
-  else $('saved').textContent = saved ? 'Restored' : 'Local'
+  else if (saved) $('saved').textContent = 'Restored'
+  else persist() // Preserve the first place ID even if only host knowledge changes.
+  $('destinations').onclick = () => {
+    modal('Likely destinations','DM suggestions · private to this map',form => {
+      make(form,'p','Suggestions follow this location and recent actions. Name an expected place, prioritize it, or exclude it. Existing places stay available under Travel.')
+      const entries = Object.entries(settings).map(([type,[name]]) => {
+        const row = make(form,'div')
+        row.className = 'lead'
+        const lead = s.leads?.[type]
+        const field = box(row,name,'text',lead?.name ?? '')
+        field.placeholder = name
+        field.maxLength = 60
+        const rank = select(row,'Priority',[['auto','Automatic'],['likely','Prepare'],['skip','Exclude']],lead?.rank ?? 'auto')
+        return () => [type,{ name:field.value.trim(),rank:rank.value,
+          id:lead?.name === field.value.trim() ? lead.id : crypto.randomUUID() }]
+      })
+      $('approve').textContent = 'Update suggestions'
+      return () => change(n=>{n.leads=Object.fromEntries(entries.map(read=>read()))},'DM travel suggestions updated',false)
+    })
+  }
   $('sessions').onclick = async () => {
     const keys = await slots().catch(() => [])
+    await forecasting
     modal('Floors & saves', 'Private · this browser', (form) => {
+      const previous = s
+      const others = (book.current.away ?? []).map((v) => v.s)
+      const label = (t) => t.name + ' (' + placeId(t).slice(0, 6) + ')'
       const which = select(
         form,
         'Open',
         [
           ['save', 'Save a named copy'],
+          ['generate', 'Create a place and travel…'],
+          ...nearby.filter(c => workshop.read(c.id)?.state)
+            .map(c => ['ready:' + c.id, 'Suggested · ' + c.name]),
+          ...others.map((t) => ['travel:' + placeId(t), 'Travel to · ' + label(t)]),
+          ...Object.entries(plans).map(([key, p]) => ['depart:' + key, 'Travel to new · ' + p.name]),
+          ...others.filter((t) => t.active).map((t) => ['visit:' + placeId(t), 'Return · ' + label(t)]),
           ...keys.map((k) => ['load:' + k, 'Load · ' + k]),
           ...Object.entries(plans).map(([key, p]) => ['new:' + key, 'New · ' + p.name]),
         ],
@@ -448,18 +671,66 @@ export async function run(channel) {
       )
       const field = box(form, 'Save name', 'text', s.name)
       field.maxLength = 40
+      const locationName = box(form, 'Location name', 'text', '')
+      locationName.maxLength = 60
+      const type = select(form, 'Setting', Object.entries(settings).map(([k, labels]) => [k, labels[0]]), 'terminal')
+      const reroll = make(form, 'button', 'Try another layout')
+      reroll.type = 'button'
+      const picker = make(form, 'div')
+      const revealArrival = box(form,'Reveal rooms occupied by arrivals','checkbox',false)
       const note = make(form, 'p')
+      let trip
       const refresh = () => {
+        trip = null
+        picker.replaceChildren()
+        $('approve').disabled = false
+        revealArrival.checked=false
+        revealArrival.parentElement.hidden=!/^(generate|ready|travel|depart)/.test(which.value)
+        const [mode, key] = which.value.split(':')
         field.parentElement.hidden = which.value !== 'save'
+        type.parentElement.hidden = reroll.hidden = mode !== 'generate'
+        locationName.parentElement.hidden = !['new', 'depart', 'generate', 'ready'].includes(mode)
+        locationName.placeholder = plans[key]?.name ?? ''
+        if (mode === 'generate' || mode === 'ready') {
+          const target = mode === 'ready' ? workshop.read(key).state :
+            interior({id: crypto.randomUUID(), type:type.value, name:settings[type.value][0]})
+          locationName.placeholder = target.name
+          note.textContent = 'Private proposal. The stage pauses on arrival. Changing the layout clears placements.'
+          trip = { target, fresh: true, entries: travelPicker(picker, s, target, $('approve')) }
+          return
+        }
+        if (mode === 'travel' || mode === 'depart') {
+          const fresh = mode === 'depart'
+          const target = fresh ? destination(floor(key)) : others.find((t) => placeId(t) === key)
+          note.textContent = 'The stage pauses on arrival. Review the destination before resuming.'
+          trip = { target, fresh, entries: travelPicker(picker, s, target, $('approve')) }
+          return
+        }
         $('approve').textContent = which.value === 'save' ? 'Save copy' : 'Open floor'
         note.textContent =
           which.value === 'save'
-            ? 'A copy includes positions, visibility, rolls and undo history. Choose a new name for each copy.'
-            : 'This replaces the current table. The player stage will pause until you resume it. Undo brings the previous table back.'
+            ? 'A copy includes all locations, positions, visibility, rolls and undo history. Choose a new name for each copy.'
+            : !which.value.startsWith('load:')
+              ? 'Switch maps without moving characters. Use Travel to carry characters and their belongings.'
+              : 'This replaces the current table. The player stage will pause until you resume it. Undo brings the previous table back.'
       }
-      which.onchange = refresh
+      which.onchange = () => { locationName.value = ''; refresh() }
+      type.onchange = reroll.onclick = refresh
       refresh()
       return () => {
+        if (trip) {
+          const name = locationName.value.trim() || trip.target.name
+          if (trip.fresh && trip.target.setting) check(![s,...others].some(t =>
+            t.name.trim().toLowerCase() === name.toLowerCase()),'This place already exists. Use Travel to or give the new place a distinct name.')
+          check(previous === s && !motion, 'The table changed. Reopen travel.')
+          const { target, fresh, entries } = trip
+          if (fresh && locationName.value.trim()) target.name = locationName.value.trim()
+          const view = book.travel(snapshot(), fresh ? target : placeId(target), entries, revealArrival.checked)
+          curtain = true
+          editing = false
+          show(view)
+          return
+        }
         if (which.value === 'save') {
           const name = field.value.trim()
           check(name && name !== 'current' && !keys.includes(name), 'Use a new save name.')
@@ -469,14 +740,14 @@ export async function run(channel) {
         } else {
           curtain = true
           editing = false
-          if (which.value.startsWith('new:')) return reset(which.value.slice(4))
+          if (which.value.startsWith('new:')) return newLocation(which.value.slice(4), locationName.value.trim())
+          if (which.value.startsWith('visit:')) return show(book.revisit(snapshot(), which.value.slice(6)))
           const expected = s
           restore(which.value.slice(5))
             .then((data) => {
               if (expected !== s || !data) return tell('Table changed or save missing.')
-              book.commit(snapshot(), data.current.s)
               zoom = null
-              show(data.current)
+              show(book.load(snapshot(), data.current))
             })
             .catch(() => tell('Could not load this save.'))
         }
@@ -580,6 +851,21 @@ export async function run(channel) {
       mode = null
       update()
       return modal('New figure', 'Private until revealed', (form) => {
+        const preset = select(
+          form,
+          'Bestiary preset',
+          [
+            ['', 'Custom figure'],
+            ...curses.map((c) => {
+              const tech = c.grants.length
+                ? ' · ' + (library.find((b) => b.id === c.grants[0])?.name ?? c.grants[0])
+                : ''
+              return [c.id, `${rules.grades[c.grade]} · ${c.name}${tech}`]
+            }),
+          ],
+          '',
+        )
+        const presetNote = make(form, 'p', 'Choose a curse preset to auto-fill stats, or leave custom.')
         const name = box(form, 'Name', 'text', '')
         name.maxLength = 22
         const type = select(
@@ -587,6 +873,7 @@ export async function run(channel) {
           'Side',
           [
             ['class', 'Party'],
+            ['hostile', 'Human opponent'],
             ['curse', 'Curse'],
           ],
           'class',
@@ -612,21 +899,40 @@ export async function run(channel) {
         const pool = select(
           form,
           'CE pool',
-          Object.keys(rules.pools)
-            .slice(1)
-            .map((k) => [k, k]),
+          Object.keys(rules.pools).map((k) => [k, k]),
           'Steady',
         )
         const kit = select(form, 'Technique', [['', 'None'], ...library.map((b) => [b.id, b.name])], '')
         const seed = box(form, 'Look seed', 'number', s.sequence + 1)
         const color = box(form, 'Accent', 'color', '#adbbff')
         const hidden = box(form, 'Concealed', 'checkbox', true)
+        preset.onchange = () => {
+          const entry = curseById(preset.value)
+          if (!entry) {
+            presetNote.textContent = 'Choose a curse preset to auto-fill stats, or leave custom.'
+            return
+          }
+          const taken = new Set(Object.values(s.cast).map((a) => a.name.toLowerCase()))
+          let unique = entry.name
+          for (let n = 2; taken.has(unique.toLowerCase()); n++) unique = `${entry.name} ${n}`
+          name.value = unique.slice(0, 22)
+          type.value = 'curse'
+          grade.value = String(entry.grade)
+          agility.value = String(entry.agility)
+          mind.value = String(entry.mind)
+          pool.value = entry.pool
+          kit.value = entry.grants[0] ?? ''
+          seed.value = String(entry.seed)
+          color.value = entry.color
+          presetNote.textContent = `${entry.role} — ${entry.notes}`
+        }
         return () =>
           change(
             (n) =>
               addFigure(n, k, {
                 name: name.value,
                 curse: type.value === 'curse',
+                hostile: type.value === 'hostile',
                 grade: +grade.value,
                 agility: +agility.value,
                 mind: +mind.value,
@@ -704,7 +1010,7 @@ export async function run(channel) {
       if (p.kind === 'book' && objects.some((o) => o.contents && o.count < 3) && d <= 1)
         btn(row, 'Return', () => present(transferPlan(s, p, 'return', focus)))
     }
-    if (d > 0 && paths.has(focus)) btn(host, 'Move here', () => commit(move(s, s.active, focus)))
+    if (d > 0 && paths.has(focus)) btn(host, 'Move here', () => guidedMove(s.active, focus))
   }
   // Player seats. The host builds each character's view from the scene sent here.
   // Layout knowledge lives on the host, so it survives restarts and other browsers.
@@ -718,19 +1024,80 @@ export async function run(channel) {
     hostSeats = ok
     update()
   }
+  // The shared screen bypasses seat projections, so it must wait for the
+  // host's publication decision too. Never send a speculative frame.
+  let publication = Promise.resolve(), approved, heldStage = true, lastPixels
+  let changingHold = false
+  function publicationStatus(status) {
+    heldStage = status.held
+    const button = $('hold')
+    button.disabled = changingHold || approved !== sent || !!motion || (!heldStage && (curtain || editing))
+    button.textContent = changingHold ? 'Updating…' : heldStage ? 'Release views…' : 'Hold views'
+    button.classList.toggle('gold', heldStage && !changingHold)
+  }
+  async function changeHold(action, checkInterceptions) {
+    if (changingHold) return
+    changingHold = true
+    publicationStatus({ held: heldStage })
+    const expected = sent
+    const command = async (action, revision) => {
+      const r = await fetch('/api/table/cinema', {
+        method: 'POST', headers: dmHeaders, body: JSON.stringify({ action, revision, checkInterceptions, includeLinked: true }),
+      })
+      const result = await r.json()
+      check(r.ok, result.error ?? 'Cannot change player views.')
+      return result
+    }
+    try {
+      const status = await command('publication')
+      check(expected === sent && approved === sent && status.held === (action === 'release'),
+        'The table changed. Check the player views again.')
+      const result = await command(action, status.revision)
+      publicationStatus(result)
+      tell(result.held ? 'Views held. You can now stage the outcome.' :
+        curtain ? 'Hold released. Stage still paused.' : 'Player views released.')
+    } catch (e) {
+      tell(e.message)
+    } finally {
+      changingHold = false
+      publicationStatus({ held: heldStage })
+    }
+  }
+  $('cinema').onclick = () => screening(s, resolvedEvent?.state === s ? resolvedEvent : null, book.liveFloors)
+  $('hold').onclick = () => {
+    if (!heldStage) return changeHold('hold')
+    const expected = sent
+    modal('Release player views?', 'Cinematic hold', (form) => {
+      make(form, 'p', 'This ends any current playback. Players will see the latest allowed map and character sheets when the stage is live.')
+      $('approve').textContent = 'Release views'
+      return () => {
+        check(expected === sent && heldStage, 'The table changed. Review again.')
+        changeHold('release')
+      }
+    })
+  }
   function syncSeats() {
     const paused = curtain || editing
-    if (sent.s === s && sent.paused === paused && sent.motion === motion) return
-    sent = { s, paused, motion }
+    if (sent.s === s && sent.paused === paused && sent.motion === motion && sent.directory === book.current.away) return
+    sent = { s, paused, motion, directory:book.current.away }
     const state = s.sees ? s : perceive(s)
     const body = JSON.stringify({
       state,
+      linked: book.liveFloors,
       curtain: paused,
       motion: motion ? { before: motion.before, action: motion.action } : null,
     })
-    fetch('/api/table', { method: 'POST', headers: dmHeaders, body })
-      .then((r) => hostReply(r.ok))
-      .catch(() => hostReply(false))
+    $('hold').disabled = true
+    const posted = sent
+    publication = publication.then(async () => {
+      const r = await fetch('/api/table', { method: 'POST', headers: dmHeaders, body })
+      if (!r.ok) throw Error('Table rejected')
+      const status = await r.json()
+      approved = posted
+      publicationStatus(status)
+      hostReply(true)
+      routineWalk()
+    }).catch(() => hostReply(false))
   }
   function loadKnowledge() {
     fetch('/api/knowledge')
@@ -769,8 +1136,13 @@ export async function run(channel) {
   }
   function listen() {
     const stream = new EventSource('/api/table/requests')
+    stream.addEventListener('publication', ({ data }) => {
+      publicationStatus(JSON.parse(data))
+    })
     stream.onmessage = ({ data }) => {
       requests = JSON.parse(data)
+      if (!$('panel').open) forecast()
+      activeReview?.refresh()
       update()
     }
   }
@@ -778,8 +1150,131 @@ export async function run(channel) {
   // wants to go before deciding.
   const pendingRoutes = () =>
     requests
-      .filter((r) => r.kind === 'move' && r.status === 'pending' && !handled.has(r.id))
+      .filter((r) => r.place === placeId(s) && r.kind === 'move' && r.status === 'pending' && !handled.has(r.id))
       .map((r) => ({ id: r.character, path: r.path, state: 'pending' }))
+  function guidedMove(id, to) {
+    if (!party(s).some(a=>a.id===id)) return commit(move(s,id,to))
+    const path = routes(s,s.cast[id],book.timed).get(to)
+    check(path?.length,'Beyond movement range or blocked.')
+    const route = traceRoute(s,id,[s.cast[id].at,...path],{timed:book.timed})
+    commit(route.result)
+    if (route.decision==='stop') tell('Stopped at a discovery. Ask the player how to proceed.')
+  }
+  function spokenRoute() {
+    const original=s
+    modal('Trace a spoken route','DM control · no movement until approval',form=>{
+      const eligible=party(s).filter(a=>!a.hidden && a.hp)
+      const who=select(form,'Traveler',eligible.map(a=>[a.id,a.name]),eligible.some(a=>a.id===s.active)?s.active:eligible[0].id)
+      const intent=select(form,'Movement intent',[['cautious','Cautious'],['committed','Committed']],'cautious')
+      make(form,'p','Click each square in order, including doors. Click an earlier square to shorten the route.')
+      const canvas=make(form,'canvas')
+      canvas.setAttribute('aria-label','Spoken route map')
+      const map=renderer(canvas)
+      let path
+      function paint(){
+        $('approve').disabled=path.length<2
+        $('summary').textContent=(path.length-1)*5+' ft · A closed door on the route will open on arrival.'
+        map.draw(0,{state:s,focus:path.at(-1),routes:[{path,id:who.value,state:'pending'}]})
+      }
+      who.onchange=()=>{path=[s.cast[who.value].at];paint()}
+      who.onchange()
+      canvas.onclick=e=>{
+        const {at}=map.hit(e)
+        if(path.includes(at)) path=path.slice(0,path.indexOf(at)+1)
+        else if(gap(at,path.at(-1),s.width)===1) path.push(at)
+        else { $('summary').textContent='Choose an adjacent square.'; return }
+        paint()
+      }
+      return ()=>{
+        check(original===s && !motion,'The table changed.')
+        const route=traceRoute(s,who.value,path,{openDoors:true,intent:intent.value,timed:book.timed})
+        if(route.decision==='ruling') return queueMicrotask(()=>stopRuling({character:who.value,path},route))
+        commit(route.result)
+        if(route.decision==='stop')tell('Stopped at a discovery. Ask the player how to proceed.')
+      }
+    })
+  }
+  function stopRuling(request, route) {
+    const original = s
+    const id = request.character, actor = s.cast[id]
+    const distance = route.result.action.path.length
+    modal('Can ' + actor.name + ' stop?', 'Committed movement · ' + distance * 5 + ' ft', (form) => {
+      const rooms = route.result.state.sees[id].filter(r => !s.sees?.[id]?.includes(r))
+      make(form, 'p', 'New sight into ' + rooms.map(r => s.rooms[r].name).join(', ') +
+        '. Ask for a roll only if stopping is uncertain.')
+      const rule = select(form, 'Timing', [['roll','Player roll'], ['yes','Can stop'], ['no','Too late']], 'roll')
+      const roll = box(form, 'Reported d20', 'number', '')
+      const bonus = box(form, 'Modifier', 'number', actor.initiative)
+      const dc = box(form, 'DM difficulty', 'number', '')
+      const advice = overrun(route)
+      make(form,'p',advice.reason)
+      const extra = box(form, 'Extra squares on failure', 'number', advice.steps)
+      extra.min = 0
+      extra.max = route.remaining.length - 1
+      const effect = box(form, 'Condition on failure · optional', 'text', '')
+      const down = box(form, 'Fall prone on failure', 'checkbox', false)
+      const result = make(form, 'p')
+      const success = () => rule.value === 'yes' || (rule.value === 'roll' &&
+        integer(+roll.value, 1, 20) + integer(+bonus.value, -50, 50) >= integer(+dc.value, 1, 100))
+      const refresh = () => {
+        for (const el of [roll, bonus, dc]) el.parentElement.hidden = rule.value !== 'roll'
+        try {
+          const stops = success()
+          result.textContent = stops ? 'Stops at the discovery.' : 'Too late. Choose the consequence below.'
+          for (const el of [extra, effect, down]) el.parentElement.hidden = stops
+          $('approve').disabled = false
+        } catch {
+          result.textContent = 'Enter the roll and difficulty or decide the timing directly.'
+          $('approve').disabled = true
+        }
+      }
+      for (const el of [rule, roll, bonus, dc]) el.oninput = refresh
+      refresh()
+      return () => {
+        check(s === original && !motion && (!request.id || requests.some(r => r.id === request.id && r.status === 'pending')),
+          'The route changed. Request a new move.')
+        const stops = success()
+        const steps = stops ? 0 : integer(+extra.value, 0, route.remaining.length - 1)
+        const outcome = steps ? walk(original, id, request.path.slice(0, distance + steps + 1), { openDoors: true, timed:book.timed })
+          : structuredClone(route.result)
+        const traveler = outcome.state.cast[id]
+        if (!stops && down.checked) traveler.prone = true
+        if (!stops && effect.value.trim()) traveler.conditions = [...(traveler.conditions ?? []), effect.value.trim()]
+        const message = stops ? 'Stopped at a discovery.' : 'Too late to stop · ' + steps * 5 + ' extra ft'
+        const dice = rule.value === 'roll' ? ' · ' + roll.value + ' + ' + bonus.value + ' vs ' + dc.value : ''
+        commit(outcome, actor.name + ' · ' + message + dice)
+        if(request.id) resolve(request.id, 'approved', message)
+      }
+    })
+  }
+  function routineWalk() {
+    if (s.autoWalk === false || motion || drag || editing || mode || preview ||
+        curtain || heldStage || changingHold || approved !== sent || document.querySelector('dialog[open]')) return
+    for (const r of requests) {
+      if (r.kind !== 'move' || r.status !== 'pending' || !r.routine || handled.has(r.id)) continue
+      const floor = r.place === placeId(s) ? s : book.liveFloors.find(v=>placeId(v)===r.place)
+      if (!floor || floor.combat || floor.autoWalk === false || !floor.cast[r.character]) continue
+      const visible = (floor.sees ? floor : perceive(floor)).sees
+      if (r.path.some(k => !visible[r.character]?.includes(floor.tiles[k]?.room) ||
+          floor.props.some(p => p.at === k) ||
+          Object.values(floor.cast).some(a => a.id !== r.character && a.at === k))) continue
+      try {
+        const route = traceRoute(floor, r.character, r.path,{timed:book.timed})
+        if (route.decision !== 'arrived') continue
+        if (floor === s) commit(route.result)
+        else {
+          book.walkAway(snapshot(),r.place,route.result)
+          persist()
+          update()
+        }
+        handled.add(r.id)
+        resolve(r.id, 'approved')
+        return
+      } catch {
+        // Leave an invalidated or contested route for the DM.
+      }
+    }
+  }
   function requestPanel() {
     const host = $('requestList')
     host.replaceChildren()
@@ -789,18 +1284,38 @@ export async function run(channel) {
     for (const r of open) {
       const card = make(host, 'div', '')
       card.className = 'request'
+      if (r.place !== placeId(s)) {
+        const other = book.liveFloors.find(v=>placeId(v)===r.place)
+        if (!other) { card.remove(); continue }
+        make(card,'p',other.name + ' · ' + r.name + (r.kind === 'move' ? ' requested movement' :
+          (r.intercept ? ' wants to intercept · ' : ' · ') + r.text))
+        btn(card,'Review at ' + other.name,()=>attempt(()=>{
+          check(!motion && !heldStage && !editing && !preview && !activeReview, 'Finish the current action first.')
+          const view = book.revisit(snapshot(),r.place)
+          curtain = true
+          show(view)
+        }),'gold')
+        btn(card,'Decline',()=>resolve(r.id,'declined'))
+        continue
+      }
       const who = s.cast[r.character]?.name ?? r.name
       if (r.kind === 'move') {
         make(
           card,
           'p',
-          who + ' wants to move ' + (r.path.length - 1) * 5 + ' ft' + (r.door ? ' through a closed door' : '') +
-            (s.combat ? ' (costs a Silver)' : '') + '. Route shown in amber.',
+          who + (r.intent === 'committed' ? ' commits to ' : ' moves cautiously · ') + (r.path.length - 1) * 5 + ' ft' + (r.door ? ' through a closed door' : '') +
+            (s.combat && s.queue.includes(r.character) ? ' (costs a Silver)' : '') + '. Route shown in amber.',
         )
         btn(card, 'Approve', () => {
           try {
-            commit(walk(s, r.character, r.path, { openDoors: true }))
-            resolve(r.id, 'approved')
+            check(r.place === (s.placeId ?? s.key), 'This request belongs to a different location.')
+            check(!motion, 'Wait for movement to finish.')
+            const route = traceRoute(s, r.character, r.path, { openDoors: true, intent: r.intent, timed:book.timed })
+            if (route.decision === 'ruling') {
+              return stopRuling(r, route)
+            }
+            commit(route.result)
+            resolve(r.id, 'approved', route.decision === 'stop' ? 'Stopped at a discovery.' : undefined)
           } catch (e) {
             tell(e.message)
             resolve(r.id, 'failed', e.message)
@@ -808,8 +1323,8 @@ export async function run(channel) {
         }, 'gold')
         btn(card, 'Decline', () => resolve(r.id, 'declined') || update())
       } else if (r.kind === 'say') {
-        make(card, 'p', who + ': “' + r.text + '”')
-        btn(card, 'Rule…', () => {
+        make(card, 'p', who + (r.intercept ? ' wants to intercept · ' : ': ') + '“' + r.text + '”')
+        if (!r.intercept) btn(card, 'Rule…', () => {
           if (s.cast[r.character]) selectFigure(r.character)
           $('words').value = r.text
           $('words').focus()
@@ -825,6 +1340,52 @@ export async function run(channel) {
         (r.results.length > 1 ? r.results.join(' + ') + ' = ' : '') + r.total)
       row.className = 'roll'
     }
+  }
+  $('invite').onclick = () => {
+    modal('Player invitations', 'DM only · one use per link', (form) => {
+      const character = select(form,'Seat',[s,...book.liveFloors].flatMap(floor=>party(floor).filter(a=>!a.hidden)
+        .map(a=>[a.id,floor===s?a.name:a.name+' · '+floor.name])),seatFor)
+      const mode = select(form,'Access',[['view','View only'],['control','Control and requests']],'view')
+      const note = make(form,'p')
+      const output = make(form,'div')
+      const list = make(form,'div')
+      const create = make(form,'button','Create link')
+      create.disabled = true
+      $('approve').textContent = 'Done'
+      async function manage(action, id) {
+        create.disabled = true
+        try {
+          const r = await fetch('/api/table/invitations', {method:'POST', headers:dmHeaders,
+            body: JSON.stringify({action, id, character:character.value, mode:mode.value})})
+          const data = await r.json()
+          check(r.ok,data.error)
+          note.textContent = data.local ? 'Local rehearsal only. This link works on this computer. Use a separate browser profile for each seat.' :
+            'Share privately with this player. Links expire in eight hours or on restart.'
+          output.replaceChildren()
+          if (data.issued) {
+            const link = box(output,'Private link','text',data.issued.link)
+            link.readOnly = true
+            const copy = make(output,'button','Copy link')
+            copy.onclick = async () => {
+              link.select()
+              try { await navigator.clipboard.writeText(link.value); copy.textContent = 'Copied' }
+              catch { copy.textContent = 'Select and copy the link' }
+            }
+          }
+          list.replaceChildren()
+          for (const g of data.active) {
+            const row = make(list,'p',(s.cast[g.character]?.name ?? g.character) + ' · ' + g.mode +
+              (g.used ? ' · redeemed ' : ' · unused '))
+            const remove = make(row,'button','Revoke')
+            remove.onclick = () => manage('revoke',g.id)
+          }
+        } catch(e) { note.textContent = e.message }
+        finally { create.disabled = !character.value || curtain || heldStage }
+      }
+      create.onclick = () => manage('issue')
+      manage('list')
+      return () => output.replaceChildren()
+    })
   }
   function seatPanel() {
     const members = party(s).filter((a) => !a.hidden)
@@ -890,7 +1451,7 @@ export async function run(channel) {
     dm.camera(zoom)
     order = Object.keys(s.cast)
     const a = actor(),
-      busy = !!motion
+      busy = !!motion || pendingApproval
     $('scene').textContent = s.name
     $('zoom').textContent = zoom == null ? 'Close-up' : 'Full map'
     $('style').value = s.treatment
@@ -905,7 +1466,7 @@ export async function run(channel) {
     $('replay').disabled = editing || !last || busy
     $('preview').disabled = editing
     $('guide').className = mode ? 'strip choosing' : 'strip'
-    paths = routes(s, a)
+    paths = routes(s, a, book.timed)
     if (!s.cast[target]?.hp || s.cast[target]?.hidden || !visible(s, s.cast[target].at) || target === a.id)
       target = order.find(
         (id) =>
@@ -919,6 +1480,11 @@ export async function run(channel) {
         : 'Exploration'
     $('metric').textContent = '5 ft / square'
     $('grid').textContent = grid ? 'Grid on' : 'Grid off'
+    $('viewMode').textContent = viewLabels[viewMode]
+    $('viewMode').className = viewMode === 'flat' ? '' : 'on'
+    const is3d = viewMode !== 'flat'
+    $('rotLeft').hidden = $('rotRight').hidden = $('rotReset').hidden = !is3d
+    soundtrack.setScene({ combat: s.combat, treatment: s.treatment })
     $('place').className = placing ? 'on' : ''
     $('preview').textContent = preview ? 'Back to DM' : 'Player view'
     $('preview').className = preview ? 'on' : ''
@@ -938,7 +1504,8 @@ export async function run(channel) {
           ? 'Drag any figure to an open square · Free DM placement'
           : a.name +
             ' · ' +
-            (s.combat ? speed(s, a) * 5 + ' ft / Silver · ' + (a.wallet || 'No tokens') : 'Free movement') +
+            (s.combat ? speed(s, a) * 5 + ' ft / Silver · ' + (a.wallet || 'No tokens') :
+              book.timed ? Math.max(0,speed(s,a)-(s.outside?.[a.id]??0))*5+' ft left this round' : 'Free movement') +
             (t ? ' · ' + t.name + ' ' + gap(a.at, t.at, s.width) * 5 + ' ft away' : '') +
             ' · Click floor to walk, objects to inspect.'
     if (editing)
@@ -992,6 +1559,9 @@ export async function run(channel) {
     }
     $('turn').hidden = !s.combat
     $('initiative').hidden = s.combat
+    const suggestion = !editing && !preview && !motion && encounterHint(s)
+    $('encounterHint').hidden = !suggestion
+    $('encounterHint').textContent = suggestion || ''
     $('bank').replaceChildren(...bankOptions(a).map((v) => new Option(v ? 'Bank ' + v : 'Empty', v)))
     $('quick').replaceChildren()
     for (const preset of s.shortcuts.filter((q) => q.actor === a.id)) {
@@ -1014,6 +1584,7 @@ export async function run(channel) {
       },
       'gold',
     )
+    if (party(s).some(a=>!a.hidden && a.hp)) btn($('actions'),'Trace route',spokenRoute)
     btn($('actions'), 'Inspect', () => {
       mode = { inspect: true, name: 'Inspect' }
       update()
@@ -1094,10 +1665,17 @@ export async function run(channel) {
     for (const c of Object.values(s.cast)) {
       const b = btn($('visibility'), (c.hidden ? 'Reveal ' : 'Conceal ') + c.name, () => toggleFigure(c.id))
       b.disabled = !c.hidden && (s.combat || c === a)
+      if (s.combat && !c.hidden && c.hp && !s.queue.includes(c.id) && !s.joining?.includes(c.id))
+        btn($('visibility'), 'Join next round · ' + c.name, () =>
+          modal('Join next round', c.name, (form) => {
+            const roll = box(form, 'Natural d20', 'number', '')
+            return () => commit(joinCombat(s, c.id, +roll.value), c.name + ' joins next round · ' + roll.value)
+          }))
     }
     seatPanel()
     requestPanel()
     syncSeats()
+    if (requests.some(r => r.kind === 'move' && r.status === 'pending')) queueMicrotask(routineWalk)
     surroundings()
     $('log').replaceChildren()
     if (!s.log.length) make($('log'), 'div', 'Ready · ' + s.name)
@@ -1200,17 +1778,33 @@ export async function run(channel) {
       update()
       return
     }
-    if (!placing) commit(move(s, s.active, k))
+    if (!placing) guidedMove(s.active, k)
     else update()
+  }
+  board.oncontextmenu = (e) => {
+    if (viewMode !== 'flat') e.preventDefault()
   }
   board.onpointerdown = (e) => {
     if (motion || preview) return
+    if (viewMode !== 'flat' && (e.button === 2 || e.button === 1 || e.altKey)) {
+      board.setPointerCapture(e.pointerId)
+      orbiting = { x: e.clientX, y: e.clientY, az: targetAz ?? presetCam(viewMode).az, el: targetEl ?? presetCam(viewMode).el }
+      e.preventDefault()
+      return
+    }
     const pt = dm.hit(e)
     const id = order.find((id) => s.cast[id].at === pt.at)
     board.setPointerCapture(e.pointerId)
     drag = { ...pt, id, origin: pt.at }
   }
   board.onpointermove = (e) => {
+    if (orbiting) {
+      targetAz = orbiting.az + (e.clientX - orbiting.x) * 0.42
+      targetEl = Math.max(28, Math.min(72, orbiting.el + (e.clientY - orbiting.y) * 0.28))
+      camAz = targetAz
+      camEl = targetEl
+      return
+    }
     const pt = dm.hit(e)
     hover = pt.at
     if (!preview && !motion && !mode) {
@@ -1225,8 +1819,15 @@ export async function run(channel) {
     hover = null
     $('metric').textContent = '5 ft / square'
   }
-  board.onpointercancel = () => (drag = null)
+  board.onpointercancel = () => {
+    drag = null
+    orbiting = null
+  }
   board.onpointerup = (e) => {
+    if (orbiting) {
+      orbiting = null
+      return
+    }
     if (!drag) return
     const d = drag,
       k = dm.hit(e).at
@@ -1240,11 +1841,31 @@ export async function run(channel) {
           check(!s.cast[d.id].hidden, 'Use DM place to reposition concealed figures.')
           selectFigure(d.id)
         }
-        commit(move(s, d.id, k, placing))
+        if (placing) commit(move(s,d.id,k,true))
+        else guidedMove(d.id,k)
       } else click(k, e.shiftKey)
     })
   }
+  board.addEventListener(
+    'wheel',
+    (e) => {
+      if (viewMode === 'flat') return
+      e.preventDefault()
+      camZoom = Math.max(0.85, Math.min(2.4, camZoom * (e.deltaY < 0 ? 1.1 : 0.91)))
+    },
+    { passive: false },
+  )
   document.addEventListener('keydown', (e) => {
+    const tag = e.target?.tagName
+    const typing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
+    if (!typing && viewMode !== 'flat') {
+      if (e.key === 'q' || e.key === 'Q') return spinBy(-45)
+      if (e.key === 'e' || e.key === 'E') return spinBy(45)
+      if (e.key === 'r' || e.key === 'R') {
+        resetCamera(viewMode)
+        return update()
+      }
+    }
     if (e.key === 'Escape') {
       if (preview) $('preview').click()
       if (editing) $('brush').value = 'inspect'
@@ -1263,17 +1884,26 @@ export async function run(channel) {
   let then = -100,
     lastSent = -200
   function frame(time) {
-    if (time - then < (motion || drag ? 24 : 75)) return
+    const lerping =
+      viewMode !== 'flat' && (Math.abs((targetAz ?? 0) - (camAz ?? 0)) > 0.1 || Math.abs((targetEl ?? 0) - (camEl ?? 0)) > 0.1)
+    if (lerping) {
+      camAz += (targetAz - camAz) * 0.25
+      camEl += (targetEl - camEl) * 0.25
+    }
+    if (time - then < (motion || drag || lerping || orbiting ? 24 : 75)) return
     then = time
     if (motion && time - motion.start >= duration(motion.action)) {
       motion = null
       update()
     }
-    const common = { state: s, motion, grid, target, zoom }
+    soundtrack.setDucked(!!heldStage)
+    const camOpts = viewMode === 'flat' ? null : { az: camAz, el: camEl, zoomScale: camZoom }
+    const common = { state: s, motion, grid, viewMode, camOpts, quality, target, zoom }
     const send = stageUntil > time && time - lastSent >= (motion ? 28 : 120)
     if (preview || send) {
-      if (curtain) {
-        player.resize(s)
+      if (curtain || editing) {
+        screen.width = 1012
+        screen.height = 660
         const c = screen.getContext('2d')
         c.fillStyle = '#11131e'
         c.fillRect(0, 0, screen.width, screen.height)
@@ -1284,7 +1914,10 @@ export async function run(channel) {
       } else player.draw(time, publicFrame(common))
       if (send) {
         lastSent = time
-        channel.postMessage(screen.getContext('2d').getImageData(0, 0, screen.width, screen.height))
+        if (curtain || editing || (approved === sent && !heldStage)) {
+          lastPixels = screen.getContext('2d').getImageData(0, 0, screen.width, screen.height)
+        }
+        if (lastPixels) channel.postMessage(lastPixels)
       }
     }
     if (preview) {
@@ -1306,6 +1939,7 @@ export async function run(channel) {
     frame(t)
     requestAnimationFrame(tick)
   }
+  forecast()
   update()
   loadKnowledge()
   listen()

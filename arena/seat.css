@@ -60,7 +60,7 @@ textarea {
 }
 button {
   cursor: pointer;
-  min-height: 40px;
+  min-height: 44px;
   padding: 6px 12px;
 }
 button:active {
@@ -149,7 +149,7 @@ button:active {
   text-shadow: 1px 1px 0 var(--dark);
 }
 .chip {
-  min-height: 36px;
+  min-height: 44px;
   padding: 4px 10px;
   font-size: 12px;
   letter-spacing: 1px;
@@ -160,10 +160,38 @@ button:active {
   font-size: 12px;
   background: var(--panel);
   border: 2px solid var(--dark);
-  min-height: 36px;
+  min-height: 44px;
+}
+@media (max-width: 360px) {
+  #hud {
+    gap: 6px;
+    padding: 5px 6px;
+  }
+  #face {
+    width: 40px;
+    height: 40px;
+  }
+  .chip {
+    padding: 4px 8px;
+  }
 }
 
 /* ---------- messages over the map ---------- */
+#camTools {
+  position: absolute;
+  top: calc(74px + env(safe-area-inset-top));
+  right: 8px;
+  z-index: 3;
+  display: flex;
+  gap: 6px;
+}
+#camTools .chip {
+  min-height: 44px;
+}
+#camTools .chip.on {
+  color: var(--mint);
+  border-color: #416b63;
+}
 #toast {
   position: absolute;
   top: calc(80px + env(safe-area-inset-top));
@@ -434,8 +462,19 @@ textarea {
   margin-top: 10px;
   display: flex;
   justify-content: space-between;
+  align-items: center;
   gap: 10px;
   font-weight: 400;
+}
+.line select {
+  min-height: 44px;
+  max-width: 190px;
+  padding: 4px 10px;
+  background: #0f1320;
+  border: 2px solid var(--edge);
+}
+.laptop-only {
+  display: none;
 }
 .tags span {
   display: inline-block;
@@ -445,4 +484,76 @@ textarea {
   color: var(--pink);
   font-size: 11px;
   font-weight: 700;
+}
+
+#holding {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  color: #ffdf9b;
+  background: #11131ef0;
+  border: 1px solid #806243;
+  border-radius: 6px;
+  padding: 9px 15px;
+  font-size: 14px;
+}
+#stage[inert] #view {
+  filter: brightness(.72);
+}
+#tabs[inert] {
+  opacity: .55;
+}
+.intercept {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font-size: 14px;
+  margin: 10px 0;
+}
+#pace[aria-pressed=true] {
+  color: #ffcc85;
+  border-color: #ce9558;
+}
+@media (min-width: 900px) {
+  .laptop-only {
+    display: inline-flex;
+    align-items: center;
+  }
+  #hud {
+    right: auto;
+    width: clamp(320px, 32vw, 450px);
+  }
+  #camTools {
+    top: 10px;
+    right: 12px;
+  }
+  #sheet {
+    left: auto;
+    top: 64px;
+    right: 12px;
+    bottom: 70px;
+    width: 356px;
+    max-height: none;
+    z-index: 2;
+  }
+  #tabs {
+    position: absolute;
+    left: auto;
+    right: 12px;
+    bottom: 10px;
+    width: 356px;
+    border-width: 2px;
+    z-index: 3;
+  }
+  #tabs button {
+    min-height: 50px;
+    flex-direction: row;
+    gap: 6px;
+    font-size: 12px;
+  }
+  #hint {
+    bottom: 16px;
+  }
 }

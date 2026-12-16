@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CNS • Beam Clash — Animation 03</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{background:#0d0e18;color:#fff7e6;font:16px system-ui;margin:0}
+main{width:min(94vw,1160px,calc((100svh - 230px)*1.778));min-width:min(94vw,760px);margin:3vh auto}
+header,footer,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{padding-bottom:12px}
+h1{font-size:clamp(21px,3vw,32px);margin:0 auto 0 0;letter-spacing:-1px}
+small,output,b{font:700 14px Consolas,monospace;letter-spacing:.04em;color:#7cece6}
+video{display:block;background:black;image-rendering:pixelated;width:100%;aspect-ratio:16/9}
+nav{margin:15px 0}button,select{cursor:pointer;font:600 15px system-ui;background:#1e2033;color:inherit;border:1px solid #40435a;border-radius:5px;padding:10px 13px}
+button:hover,button:focus-visible,select:focus-visible{border-color:#8bfff4}button.active{color:#121020;background:#83e5e1}
+output{margin-left:auto;color:#ff98b4}
+footer{justify-content:space-between;color:#afb4ce;font-size:14px;border-top:1px solid #33374e;padding-top:12px}
+@media(max-width:600px){nav{gap:6px}button,select{font-size:13px;padding:8px}output{margin:5px 0;width:100%}small,b{font-size:12px}}
+</style>
+<main>
+<header><b>CNS / BEAM</b><h1>Beam Clash</h1><small>ANIMATION 03 · CITY</small></header>
+<video playsinline controls preload="auto" src="data:video/mp4;base64,INLINE_MOVIE"></video>
+<nav><button data-f="0">Start</button><button data-f="135">Run-up</button><button data-f="300">Clash</button><button data-f="324">Orbit</button><button data-f="477">Reversal</button><button data-f="577">Eye</button><button data-f="651">Ending</button><select aria-label="Speed"><option value=".25">¼ speed</option><option value=".5">½ speed</option><option selected value="1">Normal</option></select><select id="mix" aria-label="Sound mix"><option value="fx">Music + effects</option><option value="music">Music only</option></select><output></output></nav>
+<footer><span>Space to play or pause · ← → to step one frame</span><span>Brief flashes at 13.33 s and 29.33 s</span></footer>
+</main>
+<script>
+const v=document.querySelector('video'),out=document.querySelector('output'),choices=[...document.querySelectorAll('button')]
+const mixSelector=document.getElementById('mix'),wet=v.src,dry='data:video/mp4;base64,CLEAN_MOVIE'
+mixSelector.onchange=()=>{
+ const t=v.currentTime,speed=v.playbackRate,resume=!v.paused
+ v.pause()
+ v.src=mixSelector.value==='fx'?wet:dry
+ v.defaultPlaybackRate=v.playbackRate=speed
+ v.currentTime=t
+ if(resume)v.play()
+}
+function refresh(){
+ const n=Math.min(923,Math.floor(v.currentTime*24+.0001))
+ out.value=(n/24).toFixed(2)+' s   /   FRAME '+String(n).padStart(3,'0')
+ let current=choices.findLast(b=>+b.dataset.f<=n)
+ choices.forEach(b=>b.classList.toggle('active',b===current))
+}
+choices.forEach(b=>b.onclick=()=>{v.currentTime=+b.dataset.f/24;v.play()})
+document.querySelector('select').onchange=e=>v.playbackRate=+e.target.value
+v.onseeked=v.ontimeupdate=refresh
+if(v.requestVideoFrameCallback){const each=()=>{refresh();v.requestVideoFrameCallback(each)};v.requestVideoFrameCallback(each)}
+window.onkeydown=e=>{
+ if(e.target.tagName==='SELECT')return
+ if(e.code==='Space'){e.preventDefault();v.paused?v.play():v.pause()}
+ if(e.code==='ArrowLeft'||e.code==='ArrowRight'){
+  e.preventDefault();v.pause()
+  const n=Math.min(923,Math.floor(v.currentTime*24+.0001))+(e.code==='ArrowRight'?1:-1)
+  v.currentTime=(Math.min(923,Math.max(0,n))+.1)/24
+ }
+}
+refresh()
+</script></html>
+

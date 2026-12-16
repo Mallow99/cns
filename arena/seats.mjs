@@ -11,10 +11,13 @@ import { gap } from './court.mjs'
 import { present } from './objects.mjs'
 
 export const party = (s) => Object.values(s.cast).filter((a) => !a.curse && a.team !== 'curse')
-export const place = (s, room) => s.key + '#' + room
-export const wholeFloor = (s) => s.key + '#*'
+// Older saves only had a template key. Keep their existing knowledge namespace.
+export const placeId = (s) => s.placeId ?? s.key
+export const samePlace = (a, b) => a.key === b.key && placeId(a) === placeId(b)
+export const place = (s, room) => placeId(s) + '#' + room
+export const wholeFloor = (s) => place(s, '*')
 
-// Rooms are addressed by floor key and index. Index 0 is each plan's corridor or gallery.
+// Rooms are addressed by place and index. Index 0 is each plan's corridor or gallery.
 export function places(s) {
   return s.rooms.map((r, i) => ({ place: place(s, i), room: i, name: r.name }))
 }
@@ -99,15 +102,25 @@ export function seatScene(s, id, known = new Set()) {
     [-1, 1, -s.width, s.width].some(
       (d) => gap(k, k + d, s.width) === 1 && set.has(s.tiles[k + d]?.room),
     )
+  const nearWall = (k, set) =>
+    [-1, 1, -s.width, s.width, -s.width - 1, -s.width + 1, s.width - 1, s.width + 1].some(
+      (d) => gap(k, k + d, s.width) === 1 && set.has(s.tiles[k + d]?.room),
+    )
+  const peeked = (k) =>
+    (s.peek ?? []).includes(k) &&
+    [-1, 1, -s.width, s.width].some((d) => {
+      const w = s.tiles[k + d]
+      return w && gap(k, w.at, s.width) === 1 && w.damage === 'peek' && near(w.at, sees)
+    })
   const seen = (k) => {
     const t = s.tiles[k]
     if (!Number.isInteger(k) || !t) return false
-    return t.room !== null ? sees.has(t.room) : near(k, sees)
+    return t.room !== null ? sees.has(t.room) || peeked(k) : t.kind === 'wall' ? nearWall(k, sees) : near(k, sees)
   }
   const outline = (k) => {
     const t = s.tiles[k]
     if (!t || seen(k)) return false
-    return t.room !== null ? known.has(t.room) : near(k, known)
+    return t.room !== null ? known.has(t.room) : t.kind === 'wall' ? nearWall(k, known) : near(k, known)
   }
   const cast = {}
   for (const a of Object.values(s.cast)) {
@@ -153,6 +166,7 @@ export function seatScene(s, id, known = new Set()) {
         room,
         border,
         window,
+        ...(t.facade && s.site ? {facade:true,trim:s.site.trim,cladding:s.site.cladding,wallHeight:s.site.height} : {}),
         stairs,
         haze,
         vertical,

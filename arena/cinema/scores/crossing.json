@@ -1,0 +1,10 @@
+{
+ "title":"Crossing · orbit study","set":"street","music":"suspense",
+ "cast":{"lead":["watcher",-18,1,"guard",137],"scout":["avery",327,-1,"fallen",220]},
+ "beats":[
+   {"frames":14,"sound":["wind"],"mark":"Street"},
+   {"frames":104,"move":["struggle","scout"],"shot":["orbit",-2,-164],"act":{"lead":["walk",189]},"sound":[[6,"step"],[16,"step"],[26,"step"],[36,"step"],[46,"step"],[54,"wind"],[56,"step"],[66,"step"],[76,"step"],[86,"step"],[96,"step"]],"mark":[42,"Crossing"]},
+   {"frames":22,"act":{"lead":"guard"},"sound":["chime"],"mark":"Reverse"},
+   {"frames":14,"fx":["fade"]}
+ ]
+}

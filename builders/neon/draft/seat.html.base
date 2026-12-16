@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#0d1018" />
+    <title>CNS · Player</title>
+    <link rel="stylesheet" href="/arena/seat.css" />
+    <script type="module" src="/arena/seat.mjs"></script>
+  </head>
+  <body>
+    <main id="stage">
+      <canvas id="view" aria-label="What your character can see. Drag your figure to plan a move."></canvas>
+
+      <header id="hud" hidden>
+        <canvas id="face" width="32" height="32" aria-hidden="true"></canvas>
+        <div class="who">
+          <b id="name"></b>
+          <div class="bar hp"><i id="hpBar"></i><span id="hpText"></span></div>
+          <div class="bar ce"><i id="ceBar"></i><span id="ceText"></span></div>
+        </div>
+        <button id="pace" type="button" class="chip" aria-pressed="false">Cautious</button>
+        <button id="zoom" type="button" class="chip">Near</button>
+        <select id="who" aria-label="Switch character (testing)" hidden></select>
+      </header>
+
+      <p id="toast" role="status" hidden></p>
+
+      <div id="plan" hidden>
+        <span id="planText"></span>
+        <button id="cancel" type="button" class="chip">Cancel</button>
+      </div>
+
+      <p id="hint" hidden>Drag your figure to plan a move</p>
+
+      <section id="sheet" hidden>
+        <h2 id="sheetTitle"></h2>
+        <div id="act" class="pane" hidden>
+          <ol id="sent"></ol>
+          <div class="quick">
+            <button type="button" class="chip" data-say="I look around.">Look around</button>
+            <button type="button" class="chip" data-say="I search ">Search…</button>
+            <button type="button" class="chip" data-say="I use my technique to ">Technique…</button>
+          </div>
+          <label class="intercept"><input id="intercept" type="checkbox"> Intercept an unresolved action</label>
+          <form id="sayForm">
+            <textarea id="say" maxlength="300" rows="2" aria-label="What do you do?" placeholder="What do you do?"></textarea>
+            <button class="go" type="submit">Send</button>
+          </form>
+        </div>
+        <div id="dice" class="pane" hidden>
+          <canvas id="die" width="96" height="96" aria-hidden="true"></canvas>
+          <p id="lastRoll" aria-live="polite">Tap a die</p>
+          <div id="dieButtons"></div>
+          <ol id="rolls"></ol>
+        </div>
+        <div id="me" class="pane" hidden></div>
+      </section>
+
+      <div id="holding" role="status" hidden>Waiting for the DM</div>
+      <div id="cover" role="status">Connecting…</div>
+      <div id="choose" hidden></div>
+    </main>
+
+    <nav id="tabs" hidden>
+      <button type="button" data-tab="map" class="on">
+        <svg viewBox="0 0 8 8" aria-hidden="true"><path d="M1 5h2v2H1zM2 3h1v2H2zM5 1h2v2H5zM5 3h1v2H5z" /></svg>Map
+      </button>
+      <button type="button" data-tab="act">
+        <svg viewBox="0 0 8 8" aria-hidden="true"><path d="M0 1h8v4H3L1 7V5H0z" /></svg>Act
+      </button>
+      <button type="button" data-tab="dice">
+        <svg viewBox="0 0 8 8" aria-hidden="true">
+          <path d="M3 0h2l3 2v4L5 8H3L0 6V2zM3 3h2v2H3z" fill-rule="evenodd" />
+        </svg>Dice
+      </button>
+      <button type="button" data-tab="me">
+        <svg viewBox="0 0 8 8" aria-hidden="true"><path d="M2 0h4v4H2zM1 5h6v3H1z" /></svg>Me
+      </button>
+    </nav>
+  </body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "title":"Roof Call","frames":168,"set":"roof","music":"off",
+  "actors":{
+    "caller":{"look":"medic","foot":177,"scale":3.25,
+      "keys":[[0,75,"idle",1],[15,75,"walk",1],[25,91,"lean",1],[43,92,"guard",1],[59,92,"idle",1]]},
+    "runner":{"look":"aki","foot":191,"scale":4.2,
+      "keys":[[0,136,"run",1,"linear"],[35,331,"skid",1,"out"],[44,358,"guard",1],[50,358,"idle",1],[54,357,"idle",-1],[61,353,"guard",-1],[104,353,"idle",-1]]},
+    "stranger":{"look":"watcher","foot":154,"scale":2.15,"visible":[80,167],
+      "keys":[[0,210,"idle",1]]}
+  },
+  "camera":[[0,187,112.5,1,"linear"],[35,220,116,1.06,"out"],[54,224,118,1.065],[76,280,129,1.36],[85,280,129,1.36],[149,280,131,1.48]],
+  "fx":[
+    {"at":0,"kind":"rain","duration":168},
+    {"at":24,"kind":"caption","text":"AKI!","duration":23},
+    {"at":152,"kind":"fade","duration":16}
+  ],
+  "sound":[[0,"wind"],[3,"step"],[10,"step"],[17,"step"],[18,"wind"],[24,"step"],[27,"chime"],[31,"step"],[35,"hiss"],[42,"step"],[49,"wind"],[56,"step"],[80,"pulse"],[91,"wind"],[106,"pulse"],[119,"wind"],[147,"wind"]],
+  "marks":[[3,"Across the roof"],[28,"The medic calls"],[38,"Wet footing"],[53,"Aki stops"],[55,"Aki turns"],[79,"The far rail"],[80,"Someone is there"],[148,"Neither moves"]]
+}

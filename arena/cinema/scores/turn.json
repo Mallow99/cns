@@ -1,0 +1,12 @@
+{
+  "title": "Turn · blocking exercise", "set": "roof", "music": "suspense",
+  "cast": {"scout": ["avery", 320, -1], "caller": ["medic", 65, 1]},
+  "beats": [
+    {"frames":24, "act":{"scout":["run",165]}, "sound":["wind",[4,"step"],[12,"step"],[20,"step"]], "mark":"Crossing"},
+    {"frames":18, "act":{"scout":["skid",127,-1,"out"],"caller":"lean"}, "camera":[158,128,1.23], "say":"BEHIND YOU!", "sound":["hiss"], "mark":"Warning"},
+    {"frames":12, "eye":"scout", "mark":"Recognition"},
+    {"frames":18, "act":{"scout":["guard",127,1]}, "camera":[172,131,1.31], "sound":["pulse"], "mark":[1,"Turn"]},
+    {"frames":24, "act":{"scout":["run",290]}, "camera":[242,125,1.15], "sound":["wind",[5,"step"],[13,"step"]], "mark":"Back across"},
+    {"frames":16, "act":{"scout":["skid",318,1,"out"]}, "fx":["fade"], "sound":["hiss"]}
+  ]
+}

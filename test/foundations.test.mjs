@@ -15,7 +15,8 @@ import { gap, move, passable, door, reveal, visible, breakWall } from '../arena/
 import { onFloor, held, present } from '../arena/objects.mjs'
 import { publicFrame, publicScene } from '../arena/projection.mjs'
 import { paint, addRoom, addFigure, prepareMove, adjustFigure } from '../arena/editor.mjs'
-import { session } from '../arena/session.mjs'
+import { place, wholeFloor, knownRooms } from '../arena/seats.mjs'
+import { arrival, session } from '../arena/session.mjs'
 import { context, proposal } from '../arena/advice.mjs'
 
 const at = (x, y) => 19 * y + x
@@ -29,6 +30,48 @@ function library() {
 const shelf = (s) => onFloor(s, shelfAt)[0]
 const take = (s, o = shelf(s)) => perform(s, transferPlan(s, o, 'take', o.at).cmd).state
 const send = (s, o, at, op = 'throw') => perform(s, transferPlan(s, o, op, at).cmd)
+test('Revisiting a library retains its books and keeps the other copy private after reload', () => {
+  const west = library(), east = library()
+  const book = session(west)
+  const grants = [place(west, 1), wholeFloor(west)]
+  assert.equal(knownRooms(east, grants).size, 0)
+  const picked = take(west)
+  book.commit(book.current, picked)
+  book.open(book.current, arrival(east))
+  assert.equal(shelf(book.current.s).count, 3)
+  for (let i = 0; i < 55; i++) book.commit(book.current, { ...east, round: i })
+  const copy = session(null, structuredClone(book.snapshot()))
+  assert.equal(copy.locations.length, 1)
+  const returned = copy.revisit(copy.current, west.placeId)
+  assert.deepEqual(returned.s, picked)
+  assert.equal(shelf(returned.s).count, 2)
+  assert.equal(knownRooms(returned.s, grants).size, west.rooms.length)
+  assert.ok(!JSON.stringify(publicScene(returned.s)).includes(west.placeId))
+  assert.equal(copy.undo(copy.current).s.round, 54)
+  assert.equal(copy.redo(copy.current).s.placeId, west.placeId)
+  assert.equal(copy.revisit(copy.current, east.placeId).s.round, 54)
+  assert.ok(copy.current.away.every((v) => !('away' in v)))
+})
+
+test('A breach survives a visit elsewhere, and loading a different save swaps the location list', () => {
+  const first = move(floor(), 'a', 3 + 6 * 23).state
+  const book = session(first)
+  const wall = 3 + 5 * 23
+  book.commit(book.current, breakWall(first, 'a', wall, 'breach'))
+  book.open(book.current, arrival(floor()))
+  assert.equal(passable(book.current.s, wall), false)
+  const copy = session(null, structuredClone(book.snapshot()))
+  assert.equal(passable(copy.revisit(copy.current, first.placeId).s, wall), true)
+  const legacy = floor()
+  delete legacy.placeId
+  copy.load(copy.current, arrival(legacy))
+  assert.equal(copy.locations.length, 0)
+  assert.equal(wholeFloor(copy.current.s), 'annex#*')
+  copy.undo(copy.current)
+  assert.equal(copy.locations.length, 1)
+  assert.equal(passable(copy.current.s, wall), true)
+})
+
 test('Different widths, room links, vertical doors, ray tests and distances agree', () => {
   const s = floor('stacks')
   assert.equal(s.width, 19)

@@ -51,7 +51,7 @@ export function transfer(s, a, cmd, hit) {
   const at = cmd.scene ? cmd.at : s.cast[cmd.target].at
   const tile = s.tiles[at]
   const d = squares(a.at, at, s.width)
-  const item = o.contents?.at(-1) ?? { kind: o.kind, uid: o.uid, off: o.off, note: o.note, cover: o.cover }
+  const item = o.contents?.at(-1) ?? { kind: o.kind, uid: o.uid, ...(o.origin && { origin: o.origin }), off: o.off, note: o.note, cover: o.cover }
   const open = (k) => s.tiles[k] && !s.tiles[k].solid && !s.props.some((p) => p.at === k && p.wall)
   if (op !== 'throw') check(cmd.scene && d <= 1, 'Move beside the destination first.')
   if (op === 'take') check(!o.carrier && at === o.at, 'Already held or moved.')

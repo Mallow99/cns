@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; connect-src 'none'">
+<title>CNS Cinema · Director</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--line:#3a3646;--dim:#b9b1ca;--peach:#ffb779;--ice:#65dfda;--base:#17151f}
+body{margin:0;font:14px/1.45 system-ui,sans-serif;background:#100f17;color:#fff5eb}
+main{max-width:1280px;margin:auto;padding:18px 32px}
+header,.row,nav,.group,.controls,button,.logo{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+header{border-bottom:1px solid var(--line);padding-bottom:16px}
+.logo{letter-spacing:.13em;font-weight:850;font-size:16px}
+.logo i{width:21px;height:20px;transform:skew(-20deg);border-inline:5px solid var(--peach);background:linear-gradient(90deg,transparent 28%,#f66179 28% 72%,transparent 72%)}
+.logo b{font-weight:450;color:#d8cee4}
+h1{font-size:clamp(22px,2.5vw,32px);line-height:1.1;letter-spacing:-.034em;margin:21px 0}
+h2,.small,output,.tag{font:600 12px/1.5 Consolas,monospace;text-transform:uppercase;letter-spacing:.08em;margin:0;color:var(--dim)}
+h2{margin-bottom:12px}.tag{color:var(--peach)}
+button,select,.load{background:#272431;color:inherit;font:600 13px system-ui,sans-serif;padding:8px 12px;border:1px solid #454053;border-radius:6px;cursor:pointer;min-height:36px;justify-content:center}
+button:hover,select:hover,.load:hover{border-color:var(--peach)}
+button:focus-visible,select:focus-visible,input:focus-visible,.load:focus-within{outline:2px solid var(--ice)}
+.grid{display:grid;grid-template-columns:minmax(0,2.65fr) minmax(290px,1fr);gap:18px}
+aside,.monitor{border:1px solid var(--line);background:var(--base);border-radius:9px;overflow:hidden}
+canvas{display:block;image-rendering:pixelated;max-width:100%}#screen{width:100%;aspect-ratio:16/9}
+.transport,aside{padding:16px 18px}
+#play{background:var(--peach);min-width:88px;color:#221722;border-color:transparent}
+input[type=range]{width:100%;cursor:pointer;margin:0;accent-color:var(--peach)}
+#ticks{position:relative;height:13px;margin:6px 7px -2px;border-top:1px solid var(--line)}
+#ticks i{height:9px;width:2px;position:absolute;top:0;background:#a889bd}
+.controls{margin-top:9px;gap:6px}
+#sound{margin-left:auto}#sound[aria-pressed=true]{color:var(--ice)}
+select{max-width:100%}
+hr{border:0;border-top:1px solid var(--line);margin:17px 0}
+label.row{padding:5px 0;text-transform:capitalize;color:#ddd5ea}
+label select{width:56%;text-transform:capitalize}
+#notes{font-size:13px;color:var(--dim);max-height:130px;overflow:auto}
+p{margin:8px 0}#warning{color:var(--peach);font-size:13px}
+#list{display:flex;gap:10px;overflow-x:auto;padding-bottom:10px;scrollbar-color:#534760 #181520}
+#list button{flex:0 0 175px;display:block;background:#201d2a;text-align:left;padding:0;overflow:hidden}
+#list canvas{width:100%}#list span{display:block;padding:8px;font-size:12px;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+#list [aria-pressed=true],#edit[aria-pressed=true]{border-color:var(--peach);color:var(--peach)}
+#boardbar{margin:22px 0 12px}
+#source{background:#100f19;color:#e0dbea;border:1px solid var(--line);padding:12px;font:13px/1.55 Consolas,monospace;width:100%;height:355px;tab-size:2;resize:vertical}
+[hidden]{display:none!important}#error{color:#ff9a99;overflow-wrap:anywhere}
+#file{position:absolute;width:1px;height:1px;opacity:0}
+footer{color:var(--dim);font-size:13px;margin:10px 0}
+@media(max-width:880px){main{padding:14px}.grid{grid-template-columns:1fr}nav{gap:6px}.logo{font-size:14px}.transport,aside{padding:12px}#list button{flex-basis:135px}header{gap:14px}button,.load,select{font-size:12px;padding:7px}#play{min-width:60px}.controls{gap:4px}}
+#build,#commitSet,#makeDrawing{background:var(--ice);color:#12272b;border-color:transparent}
+dialog{width:min(1240px,98vw);max-width:98vw;max-height:95dvh;overflow:auto;background:#14121e;color:#fff3ef;border:1px solid #484059;border-radius:12px;padding:18px;box-shadow:0 20px 80px #08060cbf}
+dialog::backdrop{background:#070611cf}
+#workshop nav{justify-content:space-between;padding-bottom:14px}
+#workshop h2{margin:0;color:var(--peach)}
+#workshop input:not([type=checkbox]),#workshop select{padding:7px 9px;min-height:34px;background:#100f19;border:1px solid #484256;border-radius:5px;color:inherit;font:13px system-ui;max-width:100%}
+#workshop input[type=color]{width:48px;padding:2px;border-radius:5px}
+#workshop input[type=number]{width:66px}
+#setName{width:168px}
+#workshop label{color:#cdc4d8;font-size:13px;display:flex;align-items:center;gap:6px}
+#workshop button{padding:7px 11px}
+#workshop :disabled{opacity:.45;cursor:default}
+#workshop button[aria-pressed=true]{border-color:var(--ice);color:var(--ice)}
+#workshop .grid{grid-template-columns:minmax(0,3fr) minmax(270px,1fr);gap:14px}
+#workshop .tools{padding:10px 0;gap:7px}
+#workshop .section{background:#211e2d;border:1px solid var(--line);border-radius:8px;padding:12px;min-width:0}
+#workshop .stretch{flex:1;min-width:0}
+#workshop hr{margin:12px 0}
+#workshop p{color:#bab4c8;font-size:13px}
+#workshop .status{color:var(--ice);min-height:19px}
+#workshop .notice{color:#ff968b}
+#stageEdit,#drawGrid{width:100%;touch-action:none;cursor:crosshair;background:#120f1a;border-radius:6px;outline:1px solid #50435b}
+#drawGrid{width:min(100%,224px);margin:12px auto;aspect-ratio:1}
+#parts{display:grid;grid-template-columns:repeat(auto-fit,minmax(66px,1fr));gap:6px}
+#parts button,#library button{display:grid;justify-items:center;padding:6px 3px;font-size:11px;color:#ddd6e6;background:#23202e;gap:2px;min-width:0}
+#parts canvas,#library canvas{width:54px;height:47px;object-fit:contain}
+#library{display:grid;grid-template-columns:repeat(auto-fill,minmax(74px,1fr));gap:6px;max-height:168px;overflow:auto}
+#library button{overflow-wrap:anywhere}
+#swatches{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin:10px 0}
+#swatches button{height:24px;min-height:0;border-radius:4px}
+#swatches [aria-pressed=true]{outline:2px solid white;outline-offset:1px}
+#propList{width:100%}
+#workshop .side{align-self:start}
+#viewOffset{width:84px}
+#workshop .danger{color:#ffa19d}
+@media(max-width:830px){#workshop .grid{grid-template-columns:1fr}dialog{padding:10px}#parts{display:flex;overflow:auto}#parts button{flex:0 0 70px}#workshop .side{grid-row:2}#workshop button{padding:6px 8px}#workshop nav{gap:10px}}
+</style>
+<script type="importmap">IMPORT_MAP</script></head><body>
+<main>
+<header><div class="logo"><i></i>CNS <b>CINEMA</b></div>
+<nav><button id="build">Sets &amp; props</button><select id="examples" aria-label="Example scene"></select><label class="load">Open JSON<input type="file" id="file" accept=".json"></label><button id="save">Save scene</button></nav></header>
+<div class="row"><h1 id="title"></h1><span id="info" class="small"></span></div>
+<div class="grid"><div class="monitor"><canvas id="screen" width="400" height="225" aria-label="Scene preview"></canvas>
+<div class="transport">
+<div class="row"><span class="tag" id="beat"></span><output id="frame"></output></div>
+<div id="ticks"></div>
+<input id="scrub" type="range" min="0" value="0" aria-label="Frame">
+<div class="controls"><button id="play">▶ Play</button><button id="back" aria-label="Back one frame">−1</button><button id="next" aria-label="Forward one frame">+1</button>
+<select id="speed" aria-label="Playback speed"><option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option></select><button id="sound" aria-pressed="false">Sound off</button></div>
+</div></div>
+<aside><div class="row"><strong>Direction</strong><button id="edit" aria-pressed="false">Edit JSON</button></div>
+<div id="direction"><hr><h2>Cast</h2><div id="cast"></div><hr><h2>Scene</h2><div id="settings"></div>
+<hr><h2>Review</h2><div id="notes"></div><p id="warning"></p></div>
+<div id="editor" hidden><p>Edit frames, poses, sound and camera keys.</p><textarea id="source" spellcheck="false" aria-label="Scene JSON"></textarea><div class="group"><button id="apply">Apply scene</button><button id="cancel">Discard</button></div></div>
+<p id="error" role="alert"></p>
+</aside></div>
+<div class="row" id="boardbar"><span class="small">Storyboard</span><button id="sheet">Save board</button></div><div id="list"></div>
+<footer>Private rehearsal · Space to play or pause · Arrow keys step through frames · Save a scene before switching examples.</footer>
+</main>
+<dialog id="workshop" aria-label="Sets and props">
+<nav><div class="group"><div class="logo"><i></i> SETS <b>&amp; PROPS</b></div><input id="setName" aria-label="Set name" maxlength="48"></div>
+<div class="group"><button id="undoSet">Undo</button><button id="saveSet">Save set</button><button id="exportSet">Export JSON</button><label class="load">Import<input type="file" id="readSet" hidden accept=".json"></label><button id="closeSet">Cancel</button><button id="commitSet">Use in scene</button></div></nav>
+<div class="grid">
+<div style="min-width:0">
+<div class="row tools"><div class="group"><select id="roomChoice" aria-label="Load set"></select><select id="setBase" aria-label="Backdrop"><option value="interior">Interior</option><option value="roof">Roof</option><option value="street">Street</option><option value="platform">Platform</option></select><select id="setTheme" aria-label="Palette"><option value="amber">Amber</option><option value="tide">Tide</option><option value="orchid">Orchid</option><option value="moss">Moss</option></select></div>
+<div class="group"><label><input type="checkbox" id="showCast">Cast</label><label><input type="checkbox" id="snapSet">Grid</label><label>Pan<input type="range" id="viewOffset" min="-1600" max="1600" step="20" value="0"></label><button id="centerSet">Home</button></div></div>
+<canvas id="stageEdit" width="800" height="450" aria-label="Drag to place props"></canvas>
+<div class="row tools"><h2>Add a prop</h2><span class="small" id="setReadout"></span><button id="newDrawing">+ Draw prop</button></div>
+<div id="parts"></div>
+<div class="row tools"><h2>Editable objects</h2><span class="small">Pick one to customize</span></div>
+<div class="group" id="stamps"></div>
+<p>Click a prop to add it. Drag it into place or nudge with the arrow keys. The cast shows the current frame at world scale.</p>
+</div>
+<div class="section side">
+<div id="inspectProp"><div class="row"><h2>Selected prop</h2><span class="small" id="propId"></span></div>
+<div class="tools"><select id="propList" aria-label="Select prop"></select></div>
+<div id="propFields">
+<div class="group"><input id="propName" class="stretch" aria-label="Prop name" maxlength="48"><input id="propColor" aria-label="Prop color" type="color"></div>
+<div class="group tools"><label>X <input id="propX" type="number" min="-1800" max="1800"></label><label>Y <input id="propY" type="number" min="-300" max="500"></label><label>Size <input id="propSize" type="number" step=".25" min=".25" max="6"></label></div>
+<div class="group"><label><input id="propFlip" type="checkbox">Mirror</label><label><input id="propFront" type="checkbox">Foreground</label></div>
+<div class="group tools"><label id="shelfControls">Books <input id="bookCount" type="number" min="0" max="12" step="1"></label><label id="doorControls"><input id="doorOpen" type="checkbox">Door open</label><button id="editDrawing">Edit pixels</button></div>
+<div class="group"><button id="duplicateProp">Duplicate</button><button id="removeProp" class="danger">Remove</button></div>
+<div class="group tools"><button id="keepProp">Save prop</button><button id="exportProp">Export prop</button></div></div>
+<hr><h2>My props</h2><p id="libraryHint">Save a prop to reuse it in other scenes on this device.</p><div id="library"></div>
+</div>
+<div id="drawPanel" hidden><h2>Pixel drawing · 16 × 16</h2>
+<input id="drawingName" aria-label="Drawing name" style="width:100%;margin-top:8px" maxlength="48">
+<canvas id="drawGrid" width="256" height="256" aria-label="Pixel canvas"></canvas>
+<div id="swatches"></div>
+<div class="group"><input type="color" id="inkColor" aria-label="Edit active color"><button id="erase">Erase</button><button id="undoDrawing">Undo</button><button id="clearDrawing">Clear</button></div>
+<div class="group tools"><button id="discardDrawing">Discard</button><button id="makeDrawing">Place drawing</button></div></div>
+<hr><p class="status" id="workStatus" role="status"></p>
+<p>Saved sets and props stay in this browser. Export JSON for a portable copy.</p>
+</div></div>
+</dialog>
+<script type="module">import 'cns/arena/cinema/studio.mjs'</script></body></html>

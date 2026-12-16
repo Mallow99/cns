@@ -577,11 +577,11 @@ export const opening = [
   null,
 ]
 
-export function floor(key = 'annex') {
-  const world = building(key)
+export function floor(key = 'annex', plan = plans[key]) {
+  const world = building(key, plan)
   const s = scene(
     ...stage.cast.map((spec, i) => {
-      const [x, y] = plans[key].spawns[i]
+      const [x, y] = plan.spawns[i]
       return {
         ...fighter(spec),
         tool: spec.tool,
@@ -593,29 +593,49 @@ export function floor(key = 'annex') {
       }
     }),
   )
-  return Object.assign(s, world, { active: order[0] })
+  return Object.assign(s, world, { active: order[0], placeId: crypto.randomUUID() })
 }
-export function startCombat(s, rolls) {
-  const queue = initiative(
-    Object.values(s.cast).filter((a) => a.hp && !a.hidden),
-    rolls,
-  )
+export function startCombat(s, rolls, participants = Object.keys(s.cast)) {
+  const actors = Object.values(s.cast).filter((a) => a.hp && !a.hidden && participants.includes(a.id))
+  check(!s.combat && actors.length, 'Choose participants before starting combat.')
+  const queue = initiative(actors, rolls)
   check(queue.order?.length, 'Tie. Reroll ' + queue.reroll.map((id) => s.cast[id].name).join(' and ') + '.')
   return resolve(
-    { ...s, active: null, combat: true, round: 1, queue: queue.order },
+    { ...s, active: null, combat: true, round: 1, roundClock:s.clock ?? 0, queue: queue.order, initiativeRolls: { ...rolls }, joining: [], outside: {} },
     { type: 'start', actor: queue.order[0] },
   )
 }
+export function joinCombat(s, id, roll) {
+  const a = s.cast[id]
+  check(s.combat && a?.hp && !a.hidden && !s.queue.includes(id) && !s.joining?.includes(id),
+    'Choose a visible newcomer.')
+  const joining = [...(s.joining ?? []), id]
+  const initiativeRolls = { ...s.initiativeRolls, [id]: integer(roll, 1, 20) }
+  check(s.initiativeRolls, 'This older combat has no saved rolls. Restart initiative to add a participant.')
+  const next = initiative([...s.queue, ...joining].map((k) => s.cast[k]), initiativeRolls)
+  check(next.order, 'Tie. Reroll the newcomer.')
+  return { ...s, joining, initiativeRolls }
+}
 export function nextTurn(s, bank) {
   const n = resolve(s, { type: 'end', actor: s.active, bank })
-  const start = n.queue.indexOf(s.active)
-  for (let i = 1; i <= n.queue.length; i++) {
-    const j = (start + i) % n.queue.length
-    if (!j) n.round++
-    const id = n.queue[j]
-    if (n.cast[id].hp > 0) return resolve(n, { type: 'start', actor: id })
+  const remaining = n.queue.slice(n.queue.indexOf(s.active) + 1)
+  let id = remaining.find((k) => n.cast[k].hp > 0)
+  if (!id) {
+    n.round++
+    // Two encounters can finish the same round at different table times.
+    // Advancing the second must not grant everybody another movement budget.
+    n.roundClock = (n.roundClock ?? n.clock ?? 0) + 1
+    if (n.roundClock > (n.clock ?? 0)) {
+      n.clock = n.roundClock
+      n.outside = {}
+    }
+    if (n.joining?.length) {
+      n.queue = initiative([...n.queue, ...n.joining].map((k) => n.cast[k]), n.initiativeRolls).order
+      n.joining = []
+    }
+    id = n.queue.find((k) => n.cast[k].hp > 0)
   }
-  return { ...n, combat: false, active: s.active }
+  return id ? resolve(n, { type: 'start', actor: id }) : { ...n, combat: false, active: s.active }
 }
 
 export function scenePlan(s, title, at = active(s).at, extra = {}) {

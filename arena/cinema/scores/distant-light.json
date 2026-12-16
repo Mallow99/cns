@@ -1,0 +1,12 @@
+{
+  "title":"Distant light",
+  "set":"roof",
+  "music":"off",
+  "cast":{"passenger":["avery",132,1],"driver":["medic",256,1]},
+  "beats":[
+    {"frames":42,"act":{"driver":"guard","passenger":"guard"},"sound":["wind"],"mark":"Far shore"},
+    {"frames":54,"act":{"passenger":"lean"},"camera":[193,132,1.14],"sound":["rumble"],"mark":"Approach"},
+    {"frames":52,"act":{"passenger":["guard",132,-1]},"camera":[154,128,1.38],"sound":["pulse"],"mark":"Looking back"},
+    {"frames":44,"act":{"passenger":"brace"},"sound":["wind"],"mark":"Hold"}
+  ]
+}

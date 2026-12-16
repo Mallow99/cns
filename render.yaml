@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: cns-tabletop
+    runtime: docker
+    plan: free
+    envVars:
+      - key: PORT
+        value: "4187"
+      - key: CNS_HOST
+        value: "0.0.0.0"
+      - key: CNS_SEATS_FILE
+        value: "/app/local/seats.sqlite"

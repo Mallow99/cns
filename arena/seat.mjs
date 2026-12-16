@@ -2,16 +2,29 @@
 // character: no full scene, other seats, DM notes or hidden figures reach this page.
 // Anything the player does is a request. The DM confirms or declines every move.
 import { renderer, duration, pocketPerson } from './render.mjs'
+import { createSoundtrack } from './music.mjs'
+import {
+  QUALITY_MODES,
+  detectDeviceQuality,
+  readQualitySetting,
+  writeQualitySetting,
+  resolveQuality,
+  qualityLabel,
+} from './quality.mjs'
 import { fieldAvatar } from './actors.mjs'
 import { checkRoute } from './seats.mjs'
 import { gap } from './court.mjs'
+import { playback } from './playback.mjs'
+const film = playback()
 
 const $ = (id) => document.getElementById(id)
 const canvas = $('view'),
   view = renderer(canvas),
   stage = $('stage')
 const params = new URLSearchParams(location.search)
+let viewer = false
 let me = params.get('as'),
+  currentPlace = null,
   frame = null,
   pending = null,
   card = null,
@@ -20,17 +33,100 @@ let me = params.get('as'),
   near = false,
   route = null, // { path, state: 'drawing' | 'pending', id }
   tab = 'map',
+  viewMode = ['flat', 'tilt', 'angle'].includes(params.get('view')) ? params.get('view') : 'flat',
+  camAz = viewMode === 'angle' ? -26 : 0,
+  targetAz = camAz,
+  camEl = viewMode === 'angle' ? 46 : 54,
+  targetEl = camEl,
+  camZoom = 1,
+  userZoomed = false,
+  orbiting = null,
   seen = new Map(),
   pan = null, // current canvas offset, eased towards the target
   dragged = localStorage.getItem('cns-dragged') === '1'
+let qualitySetting = readQualitySetting(),
+  quality = resolveQuality(qualitySetting)
 
 // ---------- covers and messages ----------
+const angleModes = ['flat', 'tilt', 'angle']
+const angleLabels = { flat: '3/4', tilt: '2.5D', angle: 'Angle' }
+const presetCam = (mode) => (mode === 'angle' ? { az: -26, el: 46 } : { az: 0, el: 54 })
+function angleToggle() {
+  const dock = $('camTools'),
+    el = $('angle')
+  if (!dock || !el) return
+  el.textContent = angleLabels[viewMode]
+  el.classList.toggle('on', viewMode !== 'flat')
+  const show = (tab === 'map' || innerWidth >= 900) && !!card && !$('cover').textContent && !!frame?.state.me
+  dock.hidden = !show
+  $('rotLeft').hidden = $('rotRight').hidden = viewMode === 'flat'
+  $('hint').textContent =
+    innerWidth >= 900 && viewMode !== 'flat'
+      ? 'Drag figure to move · Right-drag or Q/E to rotate · Scroll to zoom'
+      : 'Drag your figure to plan a move'
+}
+function setCamMode(nextMode) {
+  viewMode = nextMode
+  const p = presetCam(viewMode)
+  camAz = targetAz = p.az
+  camEl = targetEl = p.el
+  camZoom = 1
+  userZoomed = false
+  pan = null
+  angleToggle()
+}
+$('angle').onclick = () => {
+  setCamMode(angleModes[(angleModes.indexOf(viewMode) + 1) % angleModes.length])
+}
+$('rotLeft').onclick = () => {
+  if (viewMode === 'flat') viewMode = 'angle'
+  targetAz -= 45
+  angleToggle()
+}
+$('rotRight').onclick = () => {
+  if (viewMode === 'flat') viewMode = 'angle'
+  targetAz += 45
+  angleToggle()
+}
+function syncQualityBtn() {
+  const b = $('quality')
+  if (!b) return
+  b.textContent =
+    qualitySetting === 'auto'
+      ? quality === 'high'
+        ? 'Auto·HD'
+        : 'Auto·Low'
+      : quality === 'high'
+        ? 'High'
+        : 'Low'
+  b.classList.toggle('on', quality === 'high')
+}
+syncQualityBtn()
+$('quality').onclick = () => {
+  const next = QUALITY_MODES[(QUALITY_MODES.indexOf(qualitySetting) + 1) % QUALITY_MODES.length]
+  qualitySetting = writeQualitySetting(next)
+  quality = resolveQuality(qualitySetting)
+  syncQualityBtn()
+  panes()
+  toast('Graphics quality: ' + qualityLabel(qualitySetting, quality))
+}
+const soundtrack = createSoundtrack()
+const musicModes = ['off', 'soft', 'on']
+const musicLabels = { off: '♪ Off', soft: '♪ Soft', on: '♪ On' }
+$('music').onclick = () => {
+  const next = musicModes[(musicModes.indexOf(soundtrack.getMode()) + 1) % musicModes.length]
+  soundtrack.setMode(next)
+  $('music').textContent = musicLabels[next]
+  $('music').classList.toggle('on', next !== 'off')
+}
 function cover(text) {
   $('cover').textContent = text
   const blank = !!text
   $('hud').hidden = blank || !card
   $('tabs').hidden = blank
   if (blank) $('sheet').hidden = $('plan').hidden = $('hint').hidden = true
+  else $('sheet').hidden = tab === 'map'
+  angleToggle()
 }
 let toastTimer
 function toast(text, hold = 3200) {
@@ -79,8 +175,9 @@ async function switcher() {
   who.onchange = () => join(who.value)
 }
 function join(id) {
+  film.clear()
   me = id
-  history.replaceState(null, '', '/play?as=' + encodeURIComponent(id))
+  if (!privateSeat) history.replaceState(null, '', '/play?as=' + encodeURIComponent(id))
   $('choose').hidden = true
   frame = pending = card = route = pan = null
   sent = []
@@ -88,17 +185,41 @@ function join(id) {
   stream?.close()
   cover('Connecting…')
   stream = new EventSource('/api/seat?as=' + encodeURIComponent(id))
-  stream.onmessage = ({ data }) => receive(JSON.parse(data))
-  stream.onerror = () => (frame ? toast('Connection lost. Reconnecting…', 0) : cover('Reconnecting…'))
+  const current = stream
+  stream.addEventListener('cinema', ({data}) => {
+    if (current === stream) {
+      soundtrack.setDucked(true)
+      film.show(id, JSON.parse(data), viewer)
+    }
+  })
+  stream.onmessage = ({ data }) => {
+    if (current === stream) receive(JSON.parse(data))
+  }
+  stream.onerror = () => {
+    if (current !== stream) return
+    film.clear()
+    if (frame) toast('Connection lost. Reconnecting…', 0)
+    else cover('Reconnecting…')
+  }
   switcher()
 }
 
 // ---------- incoming ----------
 function receive(msg) {
+  const holding = !!msg.holding && !!msg.frame
+  $('holding').hidden = !holding
+  soundtrack.setDucked(holding)
+  $('tabs').inert = stage.inert = holding
+  if (holding && route?.state === 'drawing') route = null
   if ($('toast').textContent.startsWith('Connection lost')) toast('')
   if (msg.waiting) return cover('Waiting for the DM table…')
   if (msg.curtain) return cover('CNS  /  INTERMISSION')
   if (msg.absent) return cover('Not on this floor right now.')
+  if (msg.place !== currentPlace) {
+    frame = pending = route = pan = null
+    userZoomed = false
+    currentPlace = msg.place
+  }
   const next = msg.frame
   if (next.motion) next.motion.start = performance.now()
   // Let a walk or a strike that is already playing finish before showing the
@@ -115,6 +236,7 @@ function receive(msg) {
   news()
   hud()
   panes()
+  soundtrack.setScene({ combat: next.state.combat, treatment: next.state.treatment })
 }
 
 // The DM's answers to this player's requests.
@@ -124,6 +246,7 @@ function news() {
     seen.set(r.id, r.status)
     if (before === undefined || before === r.status) continue
     if (r.kind === 'move') {
+      if (r.status === 'approved' && r.note) toast(r.note)
       if (r.status === 'declined') toast('The DM said no to that move.')
       if (r.status === 'failed') toast(r.note ?? 'That move did not work.')
     }
@@ -143,7 +266,7 @@ function plan() {
   const waiting = route?.state === 'pending'
   $('plan').hidden = !waiting || tab !== 'map'
   if (waiting) $('planText').textContent = 'Waiting for DM · ' + (route.path.length - 1) * 5 + ' ft'
-  $('hint').hidden = dragged || !!route || tab !== 'map' || !frame?.state.me
+  $('hint').hidden = !$('holding').hidden || viewer || dragged || !!route || tab !== 'map' || !frame?.state.me
 }
 $('cancel').onclick = async () => {
   if (!route?.id) return void (route = null)
@@ -160,7 +283,19 @@ const playing = (now = performance.now()) =>
 const myAt = () => frame?.state.cast[frame.state.me]?.at
 const fits = (path, k) => checkRoute(frame.state, frame.state.me, [...path, k]).ok
 
+canvas.addEventListener('contextmenu', (ev) => {
+  if (viewMode !== 'flat') ev.preventDefault()
+})
 canvas.addEventListener('pointerdown', (ev) => {
+  if (viewMode !== 'flat' && (ev.button === 2 || ev.button === 1 || ev.altKey)) {
+    try {
+      canvas.setPointerCapture(ev.pointerId)
+    } catch {}
+    orbiting = { x: ev.clientX, y: ev.clientY, az: targetAz, el: targetEl }
+    ev.preventDefault()
+    return
+  }
+  if (viewer) return
   if (!frame?.state.me || playing()) return
   const { at } = view.hit(ev)
   // Pick up your figure: its square or one next to it, which is easier with a thumb.
@@ -174,7 +309,37 @@ canvas.addEventListener('pointerdown', (ev) => {
   ev.preventDefault()
 })
 canvas.addEventListener('pointermove', (ev) => {
+  if (orbiting) {
+    targetAz = orbiting.az + (ev.clientX - orbiting.x) * 0.42
+    targetEl = Math.max(28, Math.min(72, orbiting.el + (ev.clientY - orbiting.y) * 0.28))
+    camAz = targetAz
+    camEl = targetEl
+    return
+  }
   if (route?.state === 'drawing') follow(view.hit(ev).at)
+})
+canvas.addEventListener(
+  'wheel',
+  (ev) => {
+    if (viewMode === 'flat') return
+    ev.preventDefault()
+    userZoomed = true
+    camZoom = Math.max(0.85, Math.min(2.4, camZoom * (ev.deltaY < 0 ? 1.1 : 0.91)))
+  },
+  { passive: false },
+)
+addEventListener('keydown', (ev) => {
+  const tag = ev.target?.tagName
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || viewMode === 'flat') return
+  if (ev.key === 'q' || ev.key === 'Q') $('rotLeft').click()
+  if (ev.key === 'e' || ev.key === 'E') $('rotRight').click()
+  if (ev.key === 'r' || ev.key === 'R') {
+    const p = presetCam(viewMode)
+    targetAz = p.az
+    targetEl = p.el
+    camZoom = 1
+    userZoomed = false
+  }
 })
 // Extend the route towards the finger. Going back over any earlier square rewinds the
 // route to that point, so retracing never needs the exact squares in reverse.
@@ -216,7 +381,18 @@ function unwind(back, k) {
   for (let c = k; c != null; c = back.get(c)) out.unshift(c)
   return out
 }
+let committed = false
+$('pace').onclick = () => {
+  committed = !committed
+  $('pace').textContent = committed ? 'Committed' : 'Cautious'
+  $('pace').setAttribute('aria-pressed', String(committed))
+  toast(committed ? 'Stopping at a discovery may require a roll.' : 'Stop when you notice something new.')
+}
 async function release() {
+  if (orbiting) {
+    orbiting = null
+    return
+  }
   if (route?.state !== 'drawing') return
   if (route.path.length < 2) {
     route = null
@@ -226,7 +402,7 @@ async function release() {
   dragged = true
   route.state = 'pending'
   plan()
-  const reply = await post({ kind: 'move', path: route.path })
+  const reply = await post({ kind: 'move', path: route.path, intent: committed ? 'committed' : 'cautious' })
   if (reply.error) {
     route = null
     toast(reply.error)
@@ -244,7 +420,7 @@ async function post(body) {
     const r = await fetch('/api/seat/act?as=' + encodeURIComponent(me), {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-cns-seat': '1' },
-      body: JSON.stringify(body),
+      body: JSON.stringify({...body, place:currentPlace}),
     })
     return await r.json()
   } catch {
@@ -260,13 +436,15 @@ $('zoom').onclick = () => {
 function place() {
   const W = stage.clientWidth,
     H = stage.clientHeight
-  const scale = Math.max(W / canvas.width, H / canvas.height)
+  const laptopFit = W >= 900 && !near
+  const openW = laptopFit && !$('sheet').hidden ? Math.max(420, W - 372) : W
+  const scale = laptopFit ? Math.min(openW / canvas.width, H / canvas.height) : Math.max(W / canvas.width, H / canvas.height)
   const cw = canvas.width * scale,
     ch = canvas.height * scale
   const at = route?.state === 'drawing' ? null : myAt()
-  let tx = (W - cw) / 2,
+  let tx = (openW - cw) / 2,
     ty = (H - ch) / 2
-  if (at != null) {
+  if (!laptopFit && at != null) {
     const p = view.screen(at)
     tx = Math.min(0, Math.max(W - cw, W / 2 - p.x * scale))
     ty = Math.min(0, Math.max(H - ch, H / 2 - p.y * scale))
@@ -312,10 +490,51 @@ function tick(now) {
     pending = null
   }
   if (frame) {
+    if (viewMode !== 'flat') {
+      camAz += (targetAz - camAz) * 0.25
+      camEl += (targetEl - camEl) * 0.25
+    }
     const mine = frame.state.cast[frame.state.me]
+    let camOpts = viewMode === 'flat' ? null : { az: camAz, el: camEl, zoomScale: camZoom }
+    if (viewMode !== 'flat' && !near && !userZoomed && stage.clientWidth >= 900) {
+      const W = frame.state.width,
+        H = frame.state.height
+      let minX = W,
+        maxX = -1,
+        minY = H,
+        maxY = -1,
+        visCount = 0
+      for (const t of frame.state.tiles) {
+        if (t.kind === 'fog') continue
+        visCount++
+        const gx = t.at % W,
+          gy = Math.floor(t.at / W)
+        if (gx < minX) minX = gx
+        if (gx > maxX) maxX = gx
+        if (gy < minY) minY = gy
+        if (gy > maxY) maxY = gy
+      }
+      if (maxX >= minX) {
+        const spanX = maxX - minX + 1,
+          spanY = maxY - minY + 1
+        const areaRatio = visCount / (W * H)
+        const fitZoom = Math.min(W / (spanX + 3), H / (spanY + 3)) * 0.94
+        const autoZoom = Math.max(1.0, Math.min(1.48, areaRatio < 0.55 ? Math.max(1.22, fitZoom) : fitZoom))
+        camZoom = autoZoom
+        camOpts = {
+          az: camAz,
+          el: camEl,
+          zoomScale: autoZoom,
+          focusCenter: [(minX + maxX + 1) / 2, (minY + maxY + 1) / 2],
+        }
+      }
+    }
     view.draw(now, {
       ...frame,
       publicView: true,
+      viewMode,
+      camOpts,
+      quality,
       zoom: near && mine ? mine.at : null,
       routes: route ? [{ id: frame.state.me, path: route.path, state: route.state }] : [],
     })
@@ -344,6 +563,7 @@ for (const b of $('tabs').querySelectorAll('button'))
     for (const p of ['act', 'dice', 'me']) $(p).hidden = p !== tab
     plan()
     panes()
+    angleToggle()
   }
 
 // ---------- Act ----------
@@ -356,11 +576,13 @@ $('sayForm').onsubmit = async (ev) => {
   ev.preventDefault()
   const text = $('say').value.trim()
   if (!text) return
-  const reply = await post({ kind: 'say', text })
+  const reply = await post({ kind: 'say', text, intercept: $('intercept').checked })
   if (reply.error) return toast(reply.error)
   $('say').value = ''
+  $('intercept').checked = false
 }
 const said = {
+  approved: 'Approved by DM',
   pending: 'Waiting for the DM',
   taken: 'DM is ruling on it',
   declined: 'DM passed',
@@ -513,7 +735,43 @@ function panes() {
     line('Holding', card.held.length ? card.held.join(', ') : 'Nothing'),
   )
   if (card.combat) box.append(line('Combat', 'Round ' + card.round + (card.yourTurn ? ' · your turn' : '')))
+  const qRow = document.createElement('div')
+  qRow.className = 'line quality-row'
+  const qLabel = document.createElement('small')
+  qLabel.textContent = 'Display'
+  const qSel = document.createElement('select')
+  qSel.setAttribute('aria-label', 'Graphics quality')
+  const detected = detectDeviceQuality()
+  for (const [val, text] of [
+    ['auto', `Auto (${detected === 'low' ? 'Low' : 'High'})`],
+    ['high', 'High quality'],
+    ['low', 'Low quality'],
+  ]) {
+    qSel.add(new Option(text, val, false, val === qualitySetting))
+  }
+  qSel.onchange = () => {
+    qualitySetting = writeQualitySetting(qSel.value)
+    quality = resolveQuality(qualitySetting)
+    syncQualityBtn()
+    toast('Graphics quality: ' + qualityLabel(qualitySetting, quality))
+  }
+  qRow.append(qLabel, qSel)
+  box.append(qRow)
 }
 
-if (me) join(me)
+const privateSeat = !!document.querySelector('meta[name="cns-private"]')
+if (privateSeat) {
+  const invite = new URLSearchParams(location.hash.slice(1)).get('join')
+  history.replaceState(null, '', '/play')
+  const r = invite ? await fetch('/api/join', { method: 'POST', headers: { 'x-cns-invite': invite } })
+    : await fetch('/api/me')
+  if (!r.ok) cover('This invitation is unavailable. Ask your DM for a new link.')
+  else {
+    const { character, mode } = await r.json()
+    viewer = mode === 'view'
+    $('pace').hidden = viewer
+    if (viewer) for (const b of document.querySelectorAll('[data-tab="act"],[data-tab="dice"]')) b.hidden = true
+    join(character)
+  }
+} else if (me) join(me)
 else chooser()

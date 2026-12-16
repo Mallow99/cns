@@ -12,5 +12,19 @@ coverage/
 *.gif
 *.tgz
 *.bin
+*.pdf
 /CNS-*.html
 /CNS-*.png
+
+# Keep large/private handoff binaries and private Notion references out of git.
+CNS-HANDOFF/Animation/
+CNS-HANDOFF/System/DECISIONS.md
+CNS-HANDOFF/System/style-test/
+CNS-HANDOFF/FULL-SYSTEM.md
+CNS-HANDOFF/System/ARCHITECTURE.md
+CNS-HANDOFF/System/FEEDBACK.md
+CNS-HANDOFF/System/HANDOFF-SEATS.md
+CNS-HANDOFF/System/OVERVIEW.md
+CNS-HANDOFF/System/PLAN.md
+CNS-HANDOFF/AGENTS.md
+CNS-HANDOFF/README.md

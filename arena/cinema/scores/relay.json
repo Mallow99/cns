@@ -1,0 +1,13 @@
+{
+ "title":"Relay · movement study", "set":"roof","music":"suspense",
+ "cast":{"lead":["watcher",38,1],"scout":["avery",278,1,"guard"]},
+ "beats":[
+  {"frames":30,"move":["rush","lead","scout"],"shot":["follow","lead"],"say":"MOVE!","mark":[13,"Rush"]},
+  {"frames":10,"move":["grab","lead","scout"],"shot":["pair","lead","scout"],"mark":"Catch"},
+  {"frames":18,"move":["shove","lead","scout",85],"shot":["pullback","lead","scout"],"mark":[3,"Release"]},
+  {"frames":20,"move":["evade","lead",-78],"act":{"scout":"rise"},"shot":["pair","lead","scout"],"mark":"Separate"},
+  {"frames":25,"move":["vault","lead",125],"act":{"scout":"guard"},"shot":["follow","lead"],"mark":"Clear"},
+  {"frames":24,"shot":["pair","lead","scout"],"mark":"Regroup"},
+  {"frames":14,"fx":["fade"]}
+ ]
+}

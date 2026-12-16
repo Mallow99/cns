@@ -30,6 +30,7 @@ export function publicScene(s) {
         room,
         border,
         window,
+        ...(t.facade && s.site ? {facade:true,trim:s.site.trim,cladding:s.site.cladding} : {}),
         stairs,
         haze,
         vertical,

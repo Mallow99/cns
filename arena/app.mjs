@@ -14,6 +14,14 @@ if (location.port === '4186' && (await fetch('/arena/plans.mjs')).status === 404
     const canvas = document.getElementById('board')
     document.body.className = 'stage'
     document.body.replaceChildren(canvas)
+    const film = (await import('./playback.mjs')).playback()
+    const stream = new EventSource('/api/stage')
+    stream.onmessage = ({data}) => {
+      const {held, cue} = JSON.parse(data)
+      document.body.classList.toggle('holding', held)
+      film.show(cue?.audience, cue)
+    }
+    stream.onerror = () => film.clear()
     canvas.width = 1012
     canvas.height = 660
     const ctx = canvas.getContext('2d')

@@ -1,0 +1,312 @@
+{
+  "title": "Black Flash C · Aftershock",
+  "set": "platform",
+  "frames": 252,
+  "music": "drive",
+  "actors": {
+    "runner": {
+      "look": "watcher",
+      "foot": 187,
+      "scale": 3.65,
+      "keys": [
+        [0, 51, "idle", 1],
+        [29, 63, "walk", 1],
+        [49, 65, "guard", 1],
+        [84, 69, "guard", 1, "hold"],
+        [90, 73, "lean", 1, "hold"],
+        [96, 71, "coil", 1, "hold"],
+        [106, 71, "coil", 1, "hold"],
+        [109, 86, "dash", 1, "hold"],
+        [110, 104, "dash", 1, "hold"],
+        [111, 135, "plant", 1, "hold"],
+        [112, 176, "drive", 1, "hold"],
+        [118, 176, "drive", 1, "out"],
+        [122, 207, "plant", 1, "out"],
+        [130, 215, "skid", 1],
+        [157, 215, "kneel", 1],
+        [205, 215, "rise", 1],
+        [222, 215, "guard", 1]
+      ],
+      "cadence": [
+        [0, 2],
+        [84, 3],
+        [108, 1],
+        [133, 3],
+        [201, 2]
+      ]
+    },
+    "curse": {
+      "look": "mire",
+      "foot": 186,
+      "scale": 3.65,
+      "keys": [
+        [0, 329, "idle", -1],
+        [48, 314, "lean", -1],
+        [76, 314, "lean", -1],
+        [89, 303, "run", -1, "out"],
+        [102, 254, "lean", -1, "hold"],
+        [112, 249, "buckle", -1, "hold"],
+        [118, 251, "tumble", -1, "linear"],
+        [122, 428, "tumble", -1, "out"],
+        [130, 476, "down", -1, "out"],
+        [136, 483, "down", -1, "hold"],
+        [164, 483, "kneel", -1, "hold"],
+        [187, 483, "down", -1, "hold"],
+        [201, 483, "rise", -1, "hold"],
+        [233, 483, "guard", -1]
+      ],
+      "cadence": [
+        [0, 3],
+        [110, 1],
+        [136, 2],
+        [201, 3],
+        [230, 2]
+      ],
+      "flight": [
+        [118, 122, 29, 0],
+        [122, 130, 21, 0]
+      ]
+    }
+  },
+  "camera": [
+    [0, 197, 112.5, 1],
+    [50, 185, 124, 1.1],
+    [81, 142, 127, 1.18],
+    [84, 129, 128, 1.39],
+    [102, 130, 131, 1.48],
+    [108, 149, 131, 1.48, "smooth"],
+    [112, 224, 140, 1.98, "hold"],
+    [118, 224, 140, 1.98, "linear"],
+    [119, 256, 124, 1.64],
+    [120, 289, 109, 1.38],
+    [121, 322, 103, 1.22, "out"],
+    [126, 380, 117, 1.05],
+    [145, 397, 122, 1.15, "hold"],
+    [159, 414, 130, 1.27],
+    [188, 416, 130, 1.27],
+    [211, 354, 120, 1.06],
+    [251, 355, 112.5, 1]
+  ],
+  "fx": [
+    {
+      "at": 0,
+      "kind": "train",
+      "duration": 74
+    },
+    {
+      "at": 0,
+      "kind": "rain",
+      "duration": 64
+    },
+    {
+      "at": 39,
+      "kind": "spark",
+      "duration": 12,
+      "target": "curse",
+      "anchor": "face"
+    },
+    {
+      "at": 64,
+      "kind": "eye",
+      "duration": 20,
+      "target": "runner"
+    },
+    {
+      "at": 84,
+      "kind": "charge",
+      "duration": 19,
+      "target": "runner",
+      "offset": [12, 9]
+    },
+    {
+      "at": 105,
+      "kind": "stop",
+      "duration": 4
+    },
+    {
+      "at": 110,
+      "kind": "scar",
+      "duration": 142,
+      "point": [66, 187]
+    },
+    {
+      "at": 110,
+      "kind": "dust",
+      "duration": 6,
+      "point": [68, 187],
+      "direction": -1
+    },
+    {
+      "at": 110,
+      "kind": "streak",
+      "duration": 2,
+      "target": "runner",
+      "offset": [4, 0]
+    },
+    {
+      "at": 110,
+      "kind": "rush",
+      "duration": 2
+    },
+    {
+      "at": 112,
+      "kind": "stop",
+      "duration": 6
+    },
+    {
+      "at": 112,
+      "duration": 9,
+      "kind": "tilt"
+    },
+    {
+      "at": 112,
+      "duration": 1,
+      "kind": "pinch",
+      "point": [222, 152]
+    },
+    {
+      "at": 112,
+      "kind": "aftershock",
+      "duration": 140,
+      "target": "curse"
+    },
+    {
+      "at": 113,
+      "kind": "knuckle",
+      "duration": 3,
+      "target": "runner"
+    },
+    {
+      "at": 116,
+      "kind": "impact",
+      "duration": 2,
+      "point": [222, 152],
+      "style": "ink"
+    },
+    {
+      "at": 118,
+      "kind": "surge",
+      "duration": 11,
+      "point": [222, 152]
+    },
+    {
+      "at": 118,
+      "kind": "streak",
+      "duration": 4,
+      "target": "curse",
+      "offset": [-7, -9]
+    },
+    {
+      "at": 118,
+      "kind": "fracture",
+      "duration": 134,
+      "point": [212, 186]
+    },
+    {
+      "at": 119,
+      "kind": "debris",
+      "duration": 26,
+      "point": [263, 187],
+      "direction": 1
+    },
+    {
+      "at": 120,
+      "kind": "dust",
+      "duration": 43,
+      "point": [213, 187]
+    },
+    {
+      "at": 122,
+      "kind": "scar",
+      "duration": 130,
+      "point": [435, 186]
+    },
+    {
+      "at": 122,
+      "kind": "debris",
+      "duration": 18,
+      "point": [422, 187],
+      "direction": -1
+    },
+    {
+      "at": 124,
+      "kind": "dust",
+      "duration": 26,
+      "point": [441, 187]
+    },
+    {
+      "at": 130,
+      "kind": "debris",
+      "duration": 15,
+      "point": [488, 187]
+    },
+    {
+      "at": 131,
+      "kind": "dust",
+      "duration": 26,
+      "point": [490, 187]
+    },
+    {
+      "at": 140,
+      "kind": "rain",
+      "duration": 112
+    },
+    {
+      "at": 140,
+      "kind": "grimace",
+      "duration": 19,
+      "target": "curse"
+    },
+    {
+      "at": 185,
+      "kind": "dust",
+      "duration": 15,
+      "point": [467, 186]
+    },
+    {
+      "at": 243,
+      "kind": "fade",
+      "duration": 9
+    }
+  ],
+  "sound": [
+    [1, "bell"],
+    [7, "wind"],
+    [21, "step"],
+    [29, "step"],
+    [39, "pulse"],
+    [64, "hiss"],
+    [84, "load"],
+    [110, "snap"],
+    [112, "thump"],
+    [116, "rupture"],
+    [118, "rumble"],
+    [122, "crash"],
+    [122, "thump"],
+    [130, "thump"],
+    [135, "chip"],
+    [140, "pulse"],
+    [147, "hiss"],
+    [166, "step"],
+    [186, "thump"],
+    [206, "step"],
+    [225, "chime"]
+  ],
+  "marks": [
+    [112, "Compression"],
+    [114, "Knuckles"],
+    [118, "Current"],
+    [121, "Rotation"],
+    [122, "Shoulder"],
+    [126, "Bounce"],
+    [135, "Grounded"],
+    [149, "Reflex"],
+    [175, "First push"],
+    [189, "Arm gives"],
+    [220, "Second push"],
+    [238, "Back up"]
+  ],
+  "contacts": [
+    [112, "runner", "curse"]
+  ]
+}

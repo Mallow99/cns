@@ -15,7 +15,8 @@
       <nav>
         <a href="/#styles" target="_blank" rel="noopener">Looks ↗</a><button id="undo">↶ Undo</button
         ><button id="redo">Redo</button><button id="replay">Replay</button
-        ><button id="curtain">Pause stage</button> <button id="preview">Player view</button
+        ><button id="cinema">Cinema</button><button id="hold" disabled title="Freeze player views before staging a major outcome">Hold views</button>
+        <button id="curtain">Pause stage</button> <button id="preview">Player view</button
         ><a href="/#stage" target="_blank" rel="noopener">Pop out ↗</a>
       </nav>
     </header>
@@ -30,8 +31,13 @@
               <option value="violet">After hours</option>
             </select>
             <button id="zoom">Close-up</button><button id="grid">Grid on</button
-            ><button id="place">DM place</button><button id="settings">Speed</button
-            ><button id="build">Build</button>
+            ><button id="viewMode" title="Switch tabletop perspective">View: 3/4</button
+            ><button id="rotLeft" title="Rotate camera left (Q)" hidden>⟲</button
+            ><button id="rotRight" title="Rotate camera right (E)" hidden>⟳</button
+            ><button id="rotReset" title="Reset camera angle (R)" hidden>Reset</button
+            ><button id="music" title="Ambient tabletop music">♪ Music: Off</button
+            ><button id="place">DM place</button><button id="settings" title="Table speed and graphics quality">Settings</button
+            ><button id="destinations">Destinations</button><button id="build">Build</button>
           </nav>
         </div>
         <div id="tools" hidden>
@@ -52,7 +58,7 @@
             aria-label="Describe an action"
             placeholder="Describe an action or add DM guidance…"
             maxlength="600"
-          /><button id="manual" type="button">Rule…</button
+          /><button id="major" type="button">Major event</button><button id="manual" type="button">Rule…</button
           ><button id="improv" title="Free preset rules · Enter">Local</button
           ><button class="gold" type="button" id="codex" title="Draft with your signed-in Codex plan">
             Codex ↗</button
@@ -74,6 +80,7 @@
           <small id="order">Figures</small><button id="sheet">Edit</button
           ><button class="gold" id="initiative">Roll initiative</button>
         </div>
+        <p id="encounterHint" class="muted" hidden></p>
         <div id="cast"></div>
         <div id="turn">
           <select id="bank" aria-label="Bank tokens"></select
@@ -91,6 +98,7 @@
         <div class="sub" id="seats">
           <small>Player seats</small><select id="seatFor" aria-label="Character"></select
           ><a id="seatLink" href="/play" target="_blank" rel="noopener">Open seat ↗</a>
+          <button id="invite">Invitations</button>
           <div id="seatRooms"></div>
         </div>
         <div class="sub">

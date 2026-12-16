@@ -1,0 +1,9 @@
+{
+ "id":"prep-test",
+ "mode":"planned",
+ "prompt":"Rehearse the prepared impact with Avery in the runner slot. Private timing check only.",
+ "important":true,
+ "canAct":false,
+ "outcome":"The curse survives the hit. No damage values are assigned by the film.",
+ "views":[{"id":"witness","audience":"DM rehearsal","stopAt":"Return at the guarded stance.","missing":[],"use":"scores/aftershock","cast":{"runner":"avery"}}]
+}
