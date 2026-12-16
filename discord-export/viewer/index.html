@@ -1,0 +1,537 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Server export</title>
+<style>
+:root {
+  --bg: #1e1f22; --panel: #2b2d31; --chat: #313338; --hover: #2e3035; --line: #3f4147;
+  --text: #dbdee1; --muted: #949ba4; --faint: #6d6f78; --accent: #5865f2; --link: #00a8fc;
+  --mention: rgba(88,101,242,.3); --code: #2b2d31; --hl: rgba(250,168,26,.12); --hl-edge: #f0b232;
+  font-family: "gg sans", "Noto Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font-size: 15px; }
+a { color: var(--link); text-decoration: none; } a:hover { text-decoration: underline; }
+button { font: inherit; color: inherit; cursor: pointer; }
+#app { display: grid; grid-template-columns: 260px 1fr; height: 100vh; }
+#side { background: var(--panel); display: flex; flex-direction: column; min-height: 0; border-right: 1px solid #1f2023; }
+#g-head { display: flex; gap: 10px; align-items: center; padding: 14px 12px; border-bottom: 1px solid #1f2023; }
+#g-icon { width: 40px; height: 40px; border-radius: 14px; background: var(--accent); flex: none; display: grid; place-items: center; font-weight: 700; overflow: hidden; }
+#g-icon img { width: 100%; height: 100%; object-fit: cover; }
+#g-name { font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#g-sub { color: var(--muted); font-size: 12px; }
+#side-tools { padding: 8px; display: grid; gap: 6px; }
+.side-btn { background: none; border: 0; text-align: left; padding: 6px 8px; border-radius: 4px; color: var(--muted); }
+.side-btn:hover, .side-btn.on { background: var(--hover); color: var(--text); }
+#chan-filter { width: 100%; background: var(--bg); border: 0; border-radius: 4px; padding: 6px 8px; color: var(--text); font: inherit; font-size: 13px; }
+#chan-list { overflow-y: auto; padding: 0 8px 16px; flex: 1; }
+.cat { margin-top: 16px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .02em; color: var(--muted); padding: 0 6px 4px; }
+.ch { display: flex; gap: 6px; align-items: center; width: 100%; background: none; border: 0; text-align: left; padding: 5px 8px; border-radius: 4px; color: var(--muted); }
+.ch:hover { background: var(--hover); color: var(--text); }
+.ch.on { background: #404249; color: #fff; }
+.ch .ic { width: 18px; text-align: center; flex: none; opacity: .8; }
+.ch .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch .n { font-size: 11px; color: var(--faint); }
+.ch.thread { padding-left: 26px; font-size: 14px; }
+.ch.dead { opacity: .45; }
+main { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--chat); }
+#c-head { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid #26272b; min-height: 50px; }
+#c-title { font-weight: 700; white-space: nowrap; }
+#c-topic { color: var(--muted); font-size: 13px; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border-left: 1px solid var(--line); padding-left: 12px; }
+#c-topic:empty { border: 0; }
+#search { display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--muted); }
+#q { background: var(--bg); border: 0; border-radius: 4px; padding: 6px 8px; width: 220px; color: var(--text); font: inherit; font-size: 13px; }
+#view { flex: 1; overflow-y: auto; padding: 8px 0 24px; }
+.note { color: var(--muted); padding: 24px 16px; }
+.pager { display: block; margin: 10px auto; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 6px 14px; color: var(--text); }
+.day { display: flex; align-items: center; gap: 8px; margin: 18px 16px 6px; color: var(--muted); font-size: 12px; font-weight: 600; }
+.day::before, .day::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.msg { position: relative; padding: 2px 48px 2px 72px; min-height: 22px; }
+.msg.head { margin-top: 14px; }
+.msg:hover { background: var(--hover); }
+.msg.hl { background: var(--hl); box-shadow: inset 2px 0 var(--hl-edge); }
+.msg .av { position: absolute; left: 16px; width: 40px; height: 40px; border-radius: 50%; background: var(--accent); object-fit: cover; }
+.msg .meta { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.msg .who { font-weight: 600; color: #f2f3f5; }
+.tag { background: var(--accent); color: #fff; font-size: 10px; font-weight: 700; padding: 1px 4px; border-radius: 3px; text-transform: uppercase; }
+.msg .ts { color: var(--faint); font-size: 12px; }
+.msg .side-ts { position: absolute; left: 0; width: 64px; text-align: right; color: var(--faint); font-size: 11px; top: 5px; display: none; }
+.msg:hover .side-ts { display: block; }
+.body { line-height: 1.375; white-space: normal; overflow-wrap: anywhere; }
+.edited { color: var(--faint); font-size: 11px; }
+.pin { font-size: 12px; }
+.sys { color: var(--muted); font-style: italic; }
+.reply { color: var(--muted); font-size: 13px; display: flex; gap: 6px; align-items: center; cursor: pointer; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; margin-left: -2px; }
+.reply b { color: #c4c9ce; font-weight: 600; }
+.reply:hover { color: var(--text); }
+.cmd { color: var(--muted); font-size: 13px; }
+.mention { background: var(--mention); color: #c9cdfb; border-radius: 3px; padding: 0 2px; font-weight: 500; }
+.body code { background: var(--code); border-radius: 3px; padding: 0 3px; font-size: 85%; font-family: Consolas, "Courier New", monospace; }
+.body pre { background: var(--code); border: 1px solid #1f2023; border-radius: 4px; padding: 8px; margin: 4px 0; max-width: 90%; overflow-x: auto; white-space: pre-wrap; }
+.body pre code { background: none; padding: 0; font-size: 13px; }
+.body .q { border-left: 4px solid #4e5058; padding-left: 10px; margin: 2px 0; }
+.body h1, .body h2, .body h3 { margin: 6px 0 2px; line-height: 1.2; } .body h1 { font-size: 1.5em; } .body h2 { font-size: 1.25em; } .body h3 { font-size: 1.1em; }
+.body .sub { font-size: 12px; color: var(--muted); }
+.body .li { padding-left: 14px; position: relative; } .body .li::before { content: "•"; position: absolute; left: 2px; }
+.spoiler { background: #1e1f22; color: transparent; border-radius: 3px; cursor: pointer; }
+.spoiler.open { background: rgba(255,255,255,.08); color: inherit; }
+.emoji { width: 22px; height: 22px; vertical-align: -5px; object-fit: contain; }
+.big .emoji { width: 48px; height: 48px; }
+.atts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.att-img { max-width: min(420px, 100%); max-height: 340px; border-radius: 6px; display: block; background: #2b2d31; }
+.att-img.spoil { filter: blur(40px); cursor: pointer; }
+video.att-img { max-height: 340px; }
+.file { display: flex; gap: 10px; align-items: center; background: var(--panel); border: 1px solid #26272b; border-radius: 6px; padding: 10px 12px; max-width: 420px; }
+.file .fi { font-size: 26px; } .file small { display: block; color: var(--faint); font-size: 12px; }
+.embed { border-left: 4px solid #1e1f22; background: var(--panel); border-radius: 4px; padding: 8px 14px 12px 12px; max-width: 520px; margin-top: 4px; display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; }
+.embed .e-author, .embed .e-foot { font-size: 12px; color: var(--muted); grid-column: 1; }
+.embed .e-title { font-weight: 700; grid-column: 1; }
+.embed .e-desc { font-size: 14px; grid-column: 1; }
+.embed .e-thumb { grid-column: 2; grid-row: 1 / span 4; max-width: 80px; max-height: 80px; border-radius: 4px; }
+.embed .e-img { grid-column: 1 / -1; max-width: 100%; max-height: 300px; border-radius: 4px; }
+.embed .e-fields { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; grid-column: 1; font-size: 14px; }
+.embed .e-field { grid-column: 1 / -1; } .embed .e-field.in { grid-column: auto; }
+.embed .e-field b { display: block; font-size: 13px; }
+.reacts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.react { display: inline-flex; gap: 4px; align-items: center; background: var(--panel); border: 1px solid transparent; border-radius: 8px; padding: 1px 6px; font-size: 13px; color: var(--muted); }
+.react .emoji { width: 16px; height: 16px; vertical-align: 0; }
+.thread-link { display: inline-block; margin-top: 4px; font-size: 13px; background: var(--panel); border-radius: 4px; padding: 4px 8px; }
+.fwd { border-left: 4px solid #4e5058; padding-left: 10px; margin-top: 2px; }
+.fwd .lbl { color: var(--muted); font-size: 12px; font-style: italic; }
+.poll { background: var(--panel); border-radius: 8px; padding: 10px 12px; max-width: 440px; margin-top: 4px; }
+.poll .pq { font-weight: 700; margin-bottom: 6px; }
+.poll .pa { position: relative; border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; margin: 4px 0; overflow: hidden; display: flex; justify-content: space-between; }
+.poll .pa i { position: absolute; inset: 0 auto 0 0; background: rgba(88,101,242,.25); }
+.poll .pa span { position: relative; }
+.sticker { width: 160px; height: 160px; object-fit: contain; }
+/* overview */
+.ov { padding: 20px 24px 40px; max-width: 1100px; }
+.ov h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .03em; color: var(--muted); margin: 28px 0 10px; }
+.ov-head { display: flex; gap: 16px; align-items: center; }
+.ov-head .gi { width: 72px; height: 72px; border-radius: 22px; background: var(--accent); overflow: hidden; display: grid; place-items: center; font-size: 28px; font-weight: 700; }
+.ov-head .gi img { width: 100%; height: 100%; }
+.ov-head h1 { margin: 0; font-size: 26px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.stat { background: var(--panel); border-radius: 8px; padding: 12px 14px; }
+.stat b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+.stat span { color: var(--muted); font-size: 12px; }
+.bars { display: grid; gap: 4px; }
+.bar { display: grid; grid-template-columns: 180px 1fr 70px; gap: 10px; align-items: center; font-size: 13px; }
+.bar .lab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.bar .tr { background: var(--panel); border-radius: 3px; height: 14px; }
+.bar .fl { background: var(--accent); height: 100%; border-radius: 3px; min-width: 2px; }
+.bar .v { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.months { display: flex; align-items: flex-end; gap: 2px; height: 140px; background: var(--panel); border-radius: 8px; padding: 10px 10px 0; overflow-x: auto; }
+.months div { flex: 1 0 6px; background: var(--accent); border-radius: 2px 2px 0 0; min-height: 1px; }
+.months-ax { display: flex; justify-content: space-between; color: var(--faint); font-size: 11px; padding: 4px 2px 0; }
+.roles { display: flex; flex-wrap: wrap; gap: 6px; }
+.role { background: var(--panel); border-radius: 4px; padding: 3px 8px; font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+.role i { width: 10px; height: 10px; border-radius: 50%; background: #99aab5; }
+.emojis { display: flex; flex-wrap: wrap; gap: 8px; }
+.emojis img { width: 32px; height: 32px; object-fit: contain; }
+table.members { border-collapse: collapse; width: 100%; font-size: 13px; }
+table.members td, table.members th { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+table.members th { color: var(--muted); font-weight: 600; }
+table.members img { width: 24px; height: 24px; border-radius: 50%; vertical-align: middle; margin-right: 8px; }
+.hit { padding: 8px 16px; border-bottom: 1px solid #2a2c30; cursor: pointer; }
+.hit:hover { background: var(--hover); }
+.hit .where { font-size: 12px; color: var(--muted); }
+.hit mark { background: rgba(240,178,50,.35); color: inherit; }
+.forum { display: grid; gap: 8px; padding: 12px 16px; }
+.post { background: var(--panel); border-radius: 8px; padding: 12px 14px; cursor: pointer; }
+.post:hover { background: #35373c; }
+.post .pt { font-weight: 700; } .post small { color: var(--muted); }
+.lightbox { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: grid; place-items: center; z-index: 9; cursor: zoom-out; }
+.lightbox img { max-width: 94vw; max-height: 94vh; }
+@media (max-width: 760px) {
+  #app { grid-template-columns: 1fr; grid-template-rows: 40vh 1fr; }
+  #q { width: 130px; } .msg { padding-right: 12px; } .bar { grid-template-columns: 110px 1fr 50px; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <header id="g-head"><div id="g-icon"></div><div style="min-width:0"><div id="g-name">Loading…</div><div id="g-sub"></div></div></header>
+    <div id="side-tools">
+      <button class="side-btn" id="ov-btn">📊 Overview</button>
+      <input id="chan-filter" placeholder="Find a channel" autocomplete="off">
+    </div>
+    <nav id="chan-list"></nav>
+  </aside>
+  <main>
+    <header id="c-head">
+      <div id="c-title"></div><div id="c-topic"></div>
+      <form id="search"><input id="q" placeholder="Search  (from:name works)" autocomplete="off"><label><input type="checkbox" id="q-all"> all channels</label></form>
+    </header>
+    <section id="view"><div class="note">Loading export…</div></section>
+  </main>
+</div>
+<script>
+"use strict";
+const S = { g: null, users: {}, roles: {}, chans: {}, loaded: {}, idx: {}, cur: null, emoji: {} };
+const PAGE = 400;
+const $ = s => document.querySelector(s);
+const view = $("#view");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const num = n => (n || 0).toLocaleString();
+const fmtDate = (iso, opts) => new Date(iso).toLocaleString(undefined, opts || { dateStyle: "medium", timeStyle: "short" });
+const dayKey = iso => new Date(iso).toDateString();
+const ICON = { text: "#", news: "📢", voice: "🔊", stage_voice: "🎙", forum: "💬", media: "🖼", public_thread: "↳", private_thread: "🔒", news_thread: "↳" };
+
+// ------------------------------------------------------------------ loading
+const waiting = {};
+window.__guild = d => { S.g = d; init(); };
+window.__channel = d => {
+  const id = d.channel.id;
+  S.loaded[id] = d;
+  const ix = S.idx[id] = new Map();
+  d.messages.forEach((m, i) => ix.set(m.id, i));
+  (waiting[id] || []).forEach(w => w.res(d));
+  delete waiting[id];
+};
+function loadChannel(id) {
+  if (S.loaded[id]) return Promise.resolve(S.loaded[id]);
+  return new Promise((res, rej) => {
+    const first = !waiting[id];
+    (waiting[id] = waiting[id] || []).push({ res, rej });
+    if (!first) return;
+    const s = document.createElement("script");
+    s.src = `data/channels/${id}.js`;
+    s.onerror = () => { (waiting[id] || []).forEach(w => w.rej(new Error("missing"))); delete waiting[id]; };
+    document.head.append(s);
+  });
+}
+
+// ------------------------------------------------------------------ helpers
+const user = id => S.users[id] || { display: "Unknown user", name: "unknown" };
+const uname = id => { const u = user(id); return u.nick || u.display || u.global_name || u.name; };
+const avatar = id => { const u = user(id); return u.avatar || u.avatar_url || ""; };
+const uColor = id => user(id).color || null;
+const media = (local, remote) => local || remote || "";
+const emojiSrc = (id, animated) => S.g.emoji_files[id] || `https://cdn.discordapp.com/emojis/${id}.${animated ? "gif" : "png"}`;
+const chanName = id => (S.chans[id] || {}).name;
+function size(b) { if (!b) return ""; const u = ["B", "KB", "MB", "GB"]; let i = 0; while (b >= 1024 && i < 3) { b /= 1024; i++; } return b.toFixed(i ? 1 : 0) + " " + u[i]; }
+
+// Discord-flavoured markdown. Escapes first, then formats; code and links are protected by placeholders.
+function md(src, opts = {}) {
+  if (!src) return "";
+  const keep = [];
+  const hold = html => `\u0000${keep.push(html) - 1}\u0000`;
+  let s = src.replace(/```(?:([\w+#-]+)?\n)?([\s\S]*?)```/g, (_, l, code) => hold(`<pre><code>${esc(code.replace(/^\n|\n$/g, ""))}</code></pre>`));
+  s = s.replace(/`([^`\n]+)`/g, (_, c) => hold(`<code>${esc(c)}</code>`));
+  s = esc(s);
+  s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, t, u) => hold(`<a href="${u}" target="_blank" rel="noopener">${t}</a>`));
+  s = s.replace(/&lt;(https?:\/\/[^\s&]+(?:&amp;[^\s&]+)*)&gt;/g, (_, u) => hold(`<a href="${u}" target="_blank" rel="noopener">${u}</a>`));
+  s = s.replace(/https?:\/\/[^\s<]+[^\s<.,:;"')\]!?]/g, u => hold(`<a href="${u}" target="_blank" rel="noopener">${u}</a>`));
+  s = s.replace(/&lt;@!?(\d+)&gt;/g, (_, id) => hold(`<span class="mention">@${esc(uname(id))}</span>`));
+  s = s.replace(/&lt;@&amp;(\d+)&gt;/g, (_, id) => { const r = S.roles[id]; return hold(`<span class="mention"${r && r.color ? ` style="color:${r.color};background:${r.color}22"` : ""}>@${esc(r ? r.name : "deleted-role")}</span>`); });
+  s = s.replace(/&lt;#(\d+)&gt;/g, (_, id) => hold(chanName(id) ? `<a class="mention" href="#c/${id}">#${esc(chanName(id))}</a>` : `<span class="mention">#unknown</span>`));
+  s = s.replace(/&lt;(a?):(\w+):(\d+)&gt;/g, (_, a, n, id) => hold(`<img class="emoji" alt=":${n}:" title=":${n}:" src="${esc(emojiSrc(id, a))}">`));
+  s = s.replace(/&lt;t:(-?\d+)(?::([tTdDfFR]))?&gt;/g, (_, t, f) => hold(`<code title="${esc(new Date(t * 1000).toString())}">${esc(fmtTs(t * 1000, f))}</code>`));
+  s = s.replace(/@(everyone|here)\b/g, (_, w) => hold(`<span class="mention">@${w}</span>`));
+  s = s.replace(/\|\|([\s\S]+?)\|\|/g, '<span class="spoiler">$1</span>');
+  s = s.replace(/\*\*\*([\s\S]+?)\*\*\*/g, "<b><i>$1</i></b>").replace(/\*\*([\s\S]+?)\*\*/g, "<b>$1</b>");
+  s = s.replace(/__([\s\S]+?)__/g, "<u>$1</u>").replace(/~~([\s\S]+?)~~/g, "<s>$1</s>");
+  s = s.replace(/(^|[^\w*])\*(?!\s)([^*\n]+?)\*(?!\w)/g, "$1<i>$2</i>").replace(/(^|\W)_(?!\s)([^_\n]+?)_(?!\w)/g, "$1<i>$2</i>");
+  if (!opts.inline) {
+    s = s.split("\n").map(line => {
+      let m;
+      if ((m = line.match(/^(#{1,3}) (.+)/))) return `<h${m[1].length}>${m[2]}</h${m[1].length}>`;
+      if ((m = line.match(/^-# (.+)/))) return `<div class="sub">${m[1]}</div>`;
+      if ((m = line.match(/^&gt;&gt;&gt; ?([\s\S]*)/))) return `<div class="q">${m[1]}</div>`;
+      if ((m = line.match(/^&gt; ?(.*)/))) return `<div class="q">${m[1] || "&nbsp;"}</div>`;
+      if ((m = line.match(/^\s*[-*] (.+)/))) return `<div class="li">${m[1]}</div>`;
+      return line + "<br>";
+    }).join("").replace(/<br>$/, "");
+  } else s = s.replace(/\n/g, " ");
+  for (let i = 0; i < 3 && s.includes("\u0000"); i++) s = s.replace(/\u0000(\d+)\u0000/g, (_, n) => keep[n]);
+  return s;
+}
+function fmtTs(ms, f) {
+  const d = new Date(ms);
+  switch (f) {
+    case "t": return d.toLocaleTimeString(undefined, { timeStyle: "short" });
+    case "T": return d.toLocaleTimeString();
+    case "d": return d.toLocaleDateString();
+    case "D": return d.toLocaleDateString(undefined, { dateStyle: "long" });
+    case "F": return d.toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" });
+    case "R": { const s = (ms - Date.now()) / 1000, a = Math.abs(s), r = new Intl.RelativeTimeFormat();
+      for (const [u, n] of [["year", 31536e3], ["month", 2592e3], ["day", 864e2], ["hour", 3600], ["minute", 60]]) if (a >= n) return r.format(Math.round(s / n), u);
+      return r.format(Math.round(s), "second"); }
+    default: return d.toLocaleString(undefined, { dateStyle: "long", timeStyle: "short" });
+  }
+}
+const onlyEmoji = t => t && t.length < 60 && /^(\s*(<a?:\w+:\d+>|\p{Extended_Pictographic}[\u{FE0F}\u{200D}\p{Extended_Pictographic}\u{1F3FB}-\u{1F3FF}]*))+\s*$/u.test(t);
+
+// ------------------------------------------------------------------ message rendering
+function attHTML(a) {
+  const src = esc(media(a.file, a.url)), fb = a.file ? ` data-fallback="${esc(a.url)}"` : "";
+  const t = a.type || "", n = a.name || "";
+  const spoil = a.spoiler ? " spoil" : "";
+  if (!a.skipped && (t.startsWith("image/") || /\.(png|jpe?g|gif|webp|avif)$/i.test(n)))
+    return `<img class="att-img${spoil}" loading="lazy" src="${src}"${fb} alt="${esc(a.alt || n)}" data-zoom>`;
+  if (!a.skipped && (t.startsWith("video/") || /\.(mp4|webm|mov)$/i.test(n)))
+    return `<video class="att-img${spoil}" controls preload="none" src="${src}"${fb}></video>`;
+  if (!a.skipped && (t.startsWith("audio/") || /\.(mp3|ogg|wav|m4a|flac)$/i.test(n)))
+    return `<div class="file"><span class="fi">🎵</span><div><a href="${src}" target="_blank">${esc(n)}</a><small>${size(a.size)}</small><audio controls preload="none" src="${src}"${fb}></audio></div></div>`;
+  return `<div class="file"><span class="fi">📄</span><div><a href="${src}" target="_blank" download>${esc(n)}</a><small>${size(a.size)}${a.skipped ? " · not downloaded (" + esc(a.skipped) + ")" : ""}</small></div></div>`;
+}
+function embedHTML(e) {
+  const img = x => x && (x.proxy_url || x.url);
+  if ((e.type === "image" || e.type === "gifv") && (e.thumbnail || e.video)) {
+    if (e.type === "gifv" && e.video) return `<video class="att-img" autoplay loop muted playsinline src="${esc(img(e.video))}"></video>`;
+    return `<img class="att-img" loading="lazy" src="${esc(img(e.thumbnail))}" data-zoom>`;
+  }
+  if (e.type === "video" && !e.title && !e.description && e.thumbnail) return `<img class="att-img" loading="lazy" src="${esc(img(e.thumbnail))}">`;
+  const color = e.color != null ? "#" + e.color.toString(16).padStart(6, "0") : "#1e1f22";
+  let h = `<div class="embed" style="border-left-color:${color}">`;
+  if (e.provider && e.provider.name) h += `<div class="e-author">${esc(e.provider.name)}</div>`;
+  if (e.author && e.author.name) h += `<div class="e-author">${e.author.url ? `<a href="${esc(e.author.url)}" target="_blank">${esc(e.author.name)}</a>` : esc(e.author.name)}</div>`;
+  if (e.title) h += `<div class="e-title">${e.url ? `<a href="${esc(e.url)}" target="_blank">${md(e.title, { inline: true })}</a>` : md(e.title, { inline: true })}</div>`;
+  if (e.description) h += `<div class="e-desc body">${md(e.description)}</div>`;
+  if (e.fields && e.fields.length) h += `<div class="e-fields">${e.fields.map(f => `<div class="e-field${f.inline ? " in" : ""}"><b>${md(f.name, { inline: true })}</b><div class="body">${md(f.value)}</div></div>`).join("")}</div>`;
+  if (e.thumbnail && e.type !== "image") h += `<img class="e-thumb" loading="lazy" src="${esc(img(e.thumbnail))}">`;
+  if (e.image) h += `<img class="e-img" loading="lazy" src="${esc(img(e.image))}" data-zoom>`;
+  if (e.footer && e.footer.text || e.timestamp) h += `<div class="e-foot">${esc(e.footer ? e.footer.text : "")}${e.footer && e.timestamp ? " • " : ""}${e.timestamp ? esc(fmtDate(e.timestamp)) : ""}</div>`;
+  return h + "</div>";
+}
+function reactHTML(r) {
+  const e = r.id ? `<img class="emoji" src="${esc(emojiSrc(r.id))}" alt=":${esc(r.emoji)}:" title=":${esc(r.emoji)}:">` : esc(r.emoji);
+  return `<span class="react">${e} ${r.count}</span>`;
+}
+function pollHTML(p) {
+  const tot = p.total || p.answers.reduce((a, b) => a + (b.votes || 0), 0) || 0;
+  return `<div class="poll"><div class="pq">📊 ${esc(p.question)}</div>${p.answers.map(a => {
+    const pct = tot ? Math.round(100 * (a.votes || 0) / tot) : 0;
+    return `<div class="pa"><i style="width:${pct}%"></i><span>${a.emoji ? esc(a.emoji) + " " : ""}${esc(a.text)}</span><span>${num(a.votes)} · ${pct}%</span></div>`;
+  }).join("")}<small style="color:var(--muted)">${num(tot)} votes${p.multiple ? " · multiple choice" : ""}</small></div>`;
+}
+function contentBlock(m) {
+  let h = "";
+  if (m.content) h += `<div class="body${onlyEmoji(m.content) ? " big" : ""}">${md(m.content)}${m.edited ? ` <span class="edited" title="${esc(fmtDate(m.edited))}">(edited)</span>` : ""}</div>`;
+  if (m.attachments && m.attachments.length) h += `<div class="atts">${m.attachments.map(attHTML).join("")}</div>`;
+  if (m.embeds) h += m.embeds.map(embedHTML).join("");
+  return h;
+}
+function msgHTML(m, prev, chId) {
+  let h = "";
+  if (!prev || dayKey(prev.ts) !== dayKey(m.ts)) h += `<div class="day">${esc(fmtDate(m.ts, { dateStyle: "long" }))}</div>`;
+  const time = new Date(m.ts);
+  if (m.type && m.system && !["chat_input_command", "context_menu_command", "thread_starter_message"].includes(m.type)) {
+    return h + `<div class="msg" id="m${m.id}"><span class="side-ts">${time.toLocaleTimeString(undefined, { timeStyle: "short" })}</span><div class="sys">→ ${md(m.system, { inline: true })} <span class="ts">${esc(fmtDate(m.ts))}</span></div></div>`;
+  }
+  const grouped = prev && !h && prev.author === m.author && !m.reply && !m.command && !prev.type && (time - new Date(prev.ts)) < 7 * 60e3;
+  h += `<div class="msg${grouped ? "" : " head"}" id="m${m.id}" data-ch="${chId}">`;
+  if (!grouped) {
+    if (m.reply) {
+      const d = S.loaded[m.reply.channel || chId], ri = S.idx[m.reply.channel || chId];
+      const r = d && ri && ri.has(m.reply.id) ? d.messages[ri.get(m.reply.id)] : null;
+      h += `<div class="reply" data-jump="${esc(m.reply.channel || chId)}/${esc(m.reply.id)}">↱ ${r ? `<b>@${esc(uname(r.author))}</b> ${md((r.content || (r.attachments ? "📎 attachment" : "…")).slice(0, 140), { inline: true })}` : "<i>Original message not in export</i>"}</div>`;
+    }
+    if (m.command) h += `<div class="cmd">↱ <b>${esc(uname(m.command.user))}</b> used <span class="mention">/${esc(m.command.name)}</span></div>`;
+    const col = uColor(m.author), u = user(m.author);
+    h += `<img class="av" loading="lazy" src="${esc(avatar(m.author))}" ${u.avatar ? `data-fallback="${esc(u.avatar_url || "")}"` : ""} alt="">`;
+    h += `<div class="meta"><span class="who"${col ? ` style="color:${esc(col)}"` : ""} title="${esc(u.name)}">${esc(uname(m.author))}</span>${u.bot || m.webhook ? `<span class="tag">${m.webhook ? "webhook" : "bot"}</span>` : ""}<span class="ts" title="${esc(time.toString())}">${esc(fmtDate(m.ts))}</span>${m.pinned ? '<span class="pin" title="Pinned">📌</span>' : ""}</div>`;
+  } else {
+    h += `<span class="side-ts">${time.toLocaleTimeString(undefined, { timeStyle: "short" })}</span>`;
+  }
+  h += contentBlock(m);
+  if (m.forwarded) h += m.forwarded.map(f => `<div class="fwd"><div class="lbl">↪ Forwarded</div>${contentBlock(f)}</div>`).join("");
+  if (m.poll) h += pollHTML(m.poll);
+  if (m.stickers) h += m.stickers.map(s => s.file ? `<img class="sticker" src="${esc(s.file)}" title="${esc(s.name)}">` : `<div class="cmd">[sticker: ${esc(s.name)}]</div>`).join("");
+  if (m.reactions) h += `<div class="reacts">${m.reactions.map(reactHTML).join("")}</div>`;
+  if (m.thread && S.chans[m.thread]) h += `<a class="thread-link" href="#c/${m.thread}">🧵 ${esc(S.chans[m.thread].name)} · ${num(S.chans[m.thread].count)} messages</a>`;
+  return h + "</div>";
+}
+
+// ------------------------------------------------------------------ views
+function setHeader(title, topic) { $("#c-title").innerHTML = title; $("#c-topic").innerHTML = topic || ""; }
+function markSide(id) { document.querySelectorAll(".ch.on, .side-btn.on").forEach(e => e.classList.remove("on")); const el = id ? document.querySelector(`.ch[data-id="${id}"]`) : $("#ov-btn"); if (el) { el.classList.add("on"); el.scrollIntoView({ block: "nearest" }); } }
+
+async function openChannel(id, focus) {
+  const c = S.chans[id];
+  if (!c) { view.innerHTML = `<div class="note">That channel isn't in this export.</div>`; return; }
+  S.cur = id; markSide(id);
+  const parent = c.parent && S.chans[c.parent];
+  setHeader(`${ICON[c.type] || "#"} ${parent ? esc(parent.name) + " › " : ""}${esc(c.name)}`, c.topic ? md(c.topic, { inline: true }) : (c.created ? `Thread started ${esc(fmtDate(c.created))}` : ""));
+  if (c.forum) return renderForum(c);
+  if (c.error && !c.count) { view.innerHTML = `<div class="note">${esc(c.error)}</div>`; return; }
+  if (!c.count) { view.innerHTML = `<div class="note">No messages here.</div>`; return; }
+  view.innerHTML = `<div class="note">Loading ${num(c.count)} messages…</div>`;
+  let d;
+  try { d = await loadChannel(id); } catch { view.innerHTML = `<div class="note">This channel's data file is missing.</div>`; return; }
+  if (c.parent) await loadChannel(c.parent).catch(() => {});
+  if (S.cur !== id) return;
+  const n = d.messages.length;
+  let at = focus && S.idx[id].has(focus) ? S.idx[id].get(focus) : -1;
+  const start = at >= 0 ? Math.max(0, at - PAGE / 2) : Math.max(0, n - PAGE);
+  const end = at >= 0 ? Math.min(n, start + PAGE) : n;
+  renderRange(id, start, end, focus);
+}
+function renderRange(id, start, end, focus) {
+  const msgs = S.loaded[id].messages, n = msgs.length;
+  let h = "";
+  if (start > 0) h += `<button class="pager" data-more="up">Load earlier messages (${num(start)} more)</button>`;
+  else if (S.chans[id].error) h += `<div class="note">⚠ ${esc(S.chans[id].error)}</div>`;
+  for (let i = start; i < end; i++) h += msgHTML(msgs[i], i > start ? msgs[i - 1] : null, id);
+  if (end < n) h += `<button class="pager" data-more="down">Load newer messages (${num(n - end)} more)</button>`;
+  view.innerHTML = h;
+  view.dataset.start = start; view.dataset.end = end;
+  if (focus) { const el = document.getElementById("m" + focus); if (el) { el.classList.add("hl"); el.scrollIntoView({ block: "center" }); return; } }
+  view.scrollTop = end < n ? 0 : view.scrollHeight;
+}
+function renderForum(c) {
+  const posts = Object.values(S.chans).filter(t => t.parent === c.id).sort((a, b) => (b.last || b.created || "").localeCompare(a.last || a.created || ""));
+  view.innerHTML = posts.length ? `<div class="forum">${posts.map(p => `<div class="post" data-open="${p.id}"><div class="pt">${esc(p.name)}</div><small>${num(p.count)} messages · ${p.tags && p.tags.length ? esc(p.tags.join(", ")) + " · " : ""}started ${esc(fmtDate(p.created || p.first || ""))}${p.owner ? " by " + esc(uname(p.owner)) : ""}</small></div>`).join("")}</div>` : `<div class="note">No posts in this forum.</div>`;
+}
+
+function renderOverview() {
+  S.cur = null; markSide(null);
+  const g = S.g.guild, all = Object.values(S.chans);
+  setHeader("📊 Overview", "");
+  const msgs = all.reduce((a, c) => a + (c.count || 0), 0);
+  const authors = {}, months = {};
+  all.forEach(c => { for (const [k, v] of Object.entries(c.authors || {})) authors[k] = (authors[k] || 0) + v; for (const [k, v] of Object.entries(c.months || {})) months[k] = (months[k] || 0) + v; });
+  const firsts = all.map(c => c.first).filter(Boolean).sort(), lasts = all.map(c => c.last).filter(Boolean).sort();
+  const topChans = all.filter(c => c.count).sort((a, b) => b.count - a.count).slice(0, 15);
+  const topUsers = Object.entries(authors).sort((a, b) => b[1] - a[1]).slice(0, 15);
+  const bars = (rows, max) => `<div class="bars">${rows.map(([lab, v, attr]) => `<div class="bar"><span class="lab" ${attr || ""}>${lab}</span><div class="tr"><div class="fl" style="width:${(100 * v / max).toFixed(1)}%"></div></div><span class="v">${num(v)}</span></div>`).join("")}</div>`;
+  // fill month gaps so the timeline is honest about quiet periods
+  const mk = Object.keys(months).sort(), series = [];
+  if (mk.length) { let [y, m] = mk[0].split("-").map(Number); const [ly, lm] = mk[mk.length - 1].split("-").map(Number);
+    while (y < ly || (y === ly && m <= lm)) { const k = `${y}-${String(m).padStart(2, "0")}`; series.push([k, months[k] || 0]); if (++m > 12) { m = 1; y++; } } }
+  const mmax = Math.max(1, ...series.map(s => s[1]));
+  const members = Object.entries(S.users).filter(([, u]) => u.member);
+  const dead = all.filter(c => c.error && c.error !== "Not selected for this export.");
+  const stats = S.g.exporter_stats || {};
+  let h = `<div class="ov"><div class="ov-head"><div class="gi">${g.icon ? `<img src="${esc(g.icon)}">` : esc(g.name[0])}</div><div><h1>${esc(g.name)}</h1><div style="color:var(--muted)">${g.description ? esc(g.description) + " · " : ""}Created ${esc(fmtDate(g.created, { dateStyle: "long" }))} · exported ${esc(fmtDate(S.g.exported_at))}</div></div></div>`;
+  h += `<h2>At a glance</h2><div class="stats">
+    <div class="stat"><b>${num(msgs)}</b><span>messages</span></div>
+    <div class="stat"><b>${num(all.filter(c => !c.parent && c.type !== "category").length)}</b><span>channels</span></div>
+    <div class="stat"><b>${num(all.filter(c => c.parent).length)}</b><span>threads & posts</span></div>
+    <div class="stat"><b>${num(g.member_count)}</b><span>members</span></div>
+    <div class="stat"><b>${num(Object.keys(authors).length)}</b><span>people who posted</span></div>
+    <div class="stat"><b>${firsts[0] ? esc(fmtDate(firsts[0], { year: "numeric", month: "short" })) : "—"}</b><span>first message</span></div>
+    <div class="stat"><b>${lasts.length ? esc(fmtDate(lasts[lasts.length - 1], { year: "numeric", month: "short" })) : "—"}</b><span>latest message</span></div></div>`;
+  if (series.length > 1) h += `<h2>Messages per month</h2><div class="months">${series.map(([k, v]) => `<div title="${k}: ${num(v)} messages" style="height:${(100 * v / mmax).toFixed(1)}%"></div>`).join("")}</div><div class="months-ax"><span>${series[0][0]}</span><span>${series[series.length - 1][0]}</span></div>`;
+  if (topChans.length) h += `<h2>Busiest channels</h2>` + bars(topChans.map(c => [`${ICON[c.type] || "#"} ${esc(c.name)}`, c.count, `data-open="${c.id}"`]), topChans[0].count);
+  if (topUsers.length) h += `<h2>Most active people</h2>` + bars(topUsers.map(([id, v]) => [esc(uname(id)), v]), topUsers[0][1]);
+  if (S.g.roles.length) h += `<h2>Roles</h2><div class="roles">${S.g.roles.map(r => `<span class="role"><i style="${r.color ? "background:" + esc(r.color) : ""}"></i>${esc(r.name)}${r.members != null ? ` <span style="color:var(--faint)">${r.members}</span>` : ""}</span>`).join("")}</div>`;
+  if (S.g.emojis.length) h += `<h2>Custom emoji (${S.g.emojis.length})</h2><div class="emojis">${S.g.emojis.map(e => `<img src="${esc(emojiSrc(e.id, e.animated))}" title=":${esc(e.name)}:">`).join("")}</div>`;
+  if (dead.length) h += `<h2>Not exported</h2><div class="bars">${dead.map(c => `<div style="font-size:13px;color:var(--muted)">${ICON[c.type] || "#"} ${esc(c.name)} — ${esc(c.error)}</div>`).join("")}</div>`;
+  if (stats.failed_downloads) h += `<p style="color:var(--muted);font-size:13px">${num(stats.failed_downloads)} file(s) couldn't be downloaded during the last run; those fall back to Discord's own links.</p>`;
+  if (members.length) {
+    members.sort((a, b) => uname(a[0]).localeCompare(uname(b[0])));
+    h += `<h2>Members (${num(members.length)})</h2><table class="members"><tr><th>Name</th><th>Username</th><th>Joined</th><th>Messages</th><th>Roles</th></tr>${members.map(([id, u]) => `<tr><td><img loading="lazy" src="${esc(avatar(id))}"><span style="${u.color ? "color:" + esc(u.color) : ""}">${esc(uname(id))}</span>${u.bot ? ' <span class="tag">bot</span>' : ""}</td><td>${esc(u.name)}</td><td>${u.joined ? esc(fmtDate(u.joined, { dateStyle: "medium" })) : ""}</td><td>${num(authors[id] || 0)}</td><td>${(u.roles || []).map(r => S.roles[r] ? esc(S.roles[r].name) : "").filter(Boolean).join(", ")}</td></tr>`).join("")}</table>`;
+  } else if (!g.members_listed) h += `<p style="color:var(--muted);font-size:13px">Member list wasn't exported (Server Members intent off). Names still come from messages.</p>`;
+  view.innerHTML = h + "</div>";
+  view.scrollTop = 0;
+}
+
+// ------------------------------------------------------------------ search
+async function search(raw) {
+  let q = raw.trim(); if (!q) return;
+  let from = null;
+  q = q.replace(/from:(\S+)/i, (_, n) => { from = n.toLowerCase(); return ""; }).trim().toLowerCase();
+  const all = $("#q-all").checked || !S.cur;
+  const ids = all ? Object.values(S.chans).filter(c => c.count).map(c => c.id) : [S.cur];
+  if (all) document.querySelectorAll(".ch.on, .side-btn.on").forEach(e => e.classList.remove("on"));
+  setHeader(`🔎 “${esc(raw)}”`, all ? "all channels" : "#" + esc(chanName(S.cur)));
+  const hits = [];
+  for (let i = 0; i < ids.length; i++) {
+    if (!S.loaded[ids[i]]) { view.innerHTML = `<div class="note">Searching… loading channel ${i + 1} of ${ids.length}</div>`; await loadChannel(ids[i]).catch(() => {}); }
+    const d = S.loaded[ids[i]]; if (!d) continue;
+    for (const m of d.messages) {
+      if (from) { const u = user(m.author); if (![u.name, u.display, u.nick, u.global_name].some(x => x && x.toLowerCase().includes(from))) continue; }
+      if (q) {
+        const hay = [m.content, ...(m.attachments || []).map(a => a.name), ...(m.embeds || []).flatMap(e => [e.title, e.description]), ...(m.forwarded || []).map(f => f.content)].filter(Boolean).join(" \n ").toLowerCase();
+        if (!hay.includes(q)) continue;
+      }
+      hits.push([ids[i], m]);
+    }
+  }
+  hits.sort((a, b) => b[1].ts.localeCompare(a[1].ts));
+  const shown = hits.slice(0, 500);
+  const mark = t => { const e = esc(t); if (!q) return e; const re = new RegExp(esc(q).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"); return e.replace(re, x => `<mark>${x}</mark>`); };
+  view.innerHTML = `<div class="note">${num(hits.length)} result${hits.length === 1 ? "" : "s"}${hits.length > shown.length ? ", newest 500 shown" : ""}</div>` + shown.map(([cid, m]) => {
+    const text = m.content || (m.attachments || []).map(a => "📎 " + a.name).join(" ") || (m.embeds && m.embeds[0] && (m.embeds[0].title || m.embeds[0].description)) || "";
+    return `<div class="hit" data-jump="${cid}/${m.id}"><div class="where">#${esc(chanName(cid))} · <b>${esc(uname(m.author))}</b> · ${esc(fmtDate(m.ts))}</div><div class="body">${mark(text.slice(0, 400))}</div></div>`;
+  }).join("");
+  view.scrollTop = 0;
+}
+
+// ------------------------------------------------------------------ sidebar + routing
+function buildSidebar(filter = "") {
+  const f = filter.toLowerCase();
+  const chans = S.g.channels, threads = S.g.threads;
+  const kids = {}; threads.forEach(t => (kids[t.parent] = kids[t.parent] || []).push(t));
+  const order = c => (["voice", "stage_voice"].includes(c.type) ? 1 : 0) * 1e6 + (c.position || 0);
+  const row = (c, cls = "") => `<button class="ch ${cls}${c.error && !c.count ? " dead" : ""}" data-id="${c.id}" title="${esc(c.error || c.name)}"><span class="ic">${ICON[c.type] || "#"}</span><span class="nm">${esc(c.name)}</span>${c.count ? `<span class="n">${num(c.count)}</span>` : ""}</button>`;
+  const block = c => {
+    const ts = (kids[c.id] || []).filter(t => !f || t.name.toLowerCase().includes(f));
+    if (f && !c.name.toLowerCase().includes(f) && !ts.length) return "";
+    const showKids = c.forum ? [] : ts; // forum posts are shown inside the forum view
+    return row(c) + showKids.map(t => row(t, "thread")).join("");
+  };
+  const groups = [{ id: null, name: null }, ...[...S.g.categories].sort((a, b) => a.position - b.position)];
+  let h = "";
+  for (const cat of groups) {
+    const body = chans.filter(c => (c.category || null) === cat.id && c.type !== "category").sort((a, b) => order(a) - order(b)).map(block).join("");
+    if (body) h += (cat.name ? `<div class="cat">${esc(cat.name)}</div>` : "") + body;
+  }
+  $("#chan-list").innerHTML = h || `<div class="note">No channels match.</div>`;
+  if (S.cur) markSide(S.cur);
+}
+function route() {
+  const [kind, a, b] = location.hash.slice(1).split("/");
+  if (kind === "c" && a) openChannel(a);
+  else if (kind === "m" && a) openChannel(a, b);
+  else renderOverview();
+}
+function init() {
+  const g = S.g.guild;
+  document.title = `${g.name} · export`;
+  S.users = S.g.users;
+  S.g.roles.forEach(r => S.roles[r.id] = r);
+  [...S.g.channels, ...S.g.threads].forEach(c => S.chans[c.id] = c);
+  $("#g-icon").innerHTML = g.icon ? `<img src="${esc(g.icon)}" alt="">` : esc(g.name[0] || "?");
+  $("#g-name").textContent = g.name;
+  const total = Object.values(S.chans).reduce((a, c) => a + (c.count || 0), 0);
+  $("#g-sub").textContent = `${num(total)} messages · exported ${fmtDate(S.g.exported_at, { dateStyle: "medium" })}`;
+  buildSidebar();
+  route();
+}
+
+window.addEventListener("hashchange", route);
+$("#ov-btn").onclick = () => { location.hash = ""; renderOverview(); };
+$("#chan-filter").oninput = e => buildSidebar(e.target.value);
+$("#search").onsubmit = e => { e.preventDefault(); search($("#q").value); };
+document.addEventListener("click", e => {
+  const t = e.target;
+  const ch = t.closest(".ch, [data-open]"); if (ch) { location.hash = "c/" + (ch.dataset.id || ch.dataset.open); return; }
+  const j = t.closest("[data-jump]"); if (j) { const [c, m] = j.dataset.jump.split("/"); if (location.hash === `#m/${c}/${m}`) openChannel(c, m); else location.hash = `m/${c}/${m}`; return; }
+  const more = t.closest("[data-more]");
+  if (more) {
+    const id = S.cur, st = +view.dataset.start, en = +view.dataset.end, n = S.loaded[id].messages.length;
+    if (more.dataset.more === "up") { const first = S.loaded[id].messages[st].id; renderRange(id, Math.max(0, st - PAGE), en); const el = document.getElementById("m" + first); if (el) el.scrollIntoView({ block: "start" }); }
+    else { const last = S.loaded[id].messages[en - 1].id; renderRange(id, st, Math.min(n, en + PAGE)); const el = document.getElementById("m" + last); if (el) el.scrollIntoView({ block: "end" }); }
+    return;
+  }
+  if (t.classList.contains("spoiler")) { t.classList.toggle("open"); return; }
+  if (t.classList.contains("spoil")) { t.classList.remove("spoil"); e.preventDefault(); return; }
+  if (t.matches("img[data-zoom]")) { const lb = document.createElement("div"); lb.className = "lightbox"; lb.innerHTML = `<img src="${esc(t.currentSrc || t.src)}">`; lb.onclick = () => lb.remove(); document.body.append(lb); }
+});
+// Local file missing (download failed or --no-media)? Fall back to Discord's own link.
+document.addEventListener("error", e => {
+  const el = e.target;
+  if (el.dataset && el.dataset.fallback && el.src !== el.dataset.fallback) { el.src = el.dataset.fallback; delete el.dataset.fallback; }
+  else if (el.tagName === "IMG" && el.classList.contains("av")) el.style.visibility = "hidden";
+}, true);
+document.addEventListener("keydown", e => { if (e.key === "Escape") document.querySelectorAll(".lightbox").forEach(l => l.remove()); if (e.key === "/" && document.activeElement.tagName !== "INPUT") { e.preventDefault(); $("#q").focus(); } });
+</script>
+<script src="data/guild.js" onerror="document.querySelector('#view').innerHTML='<div class=note>No export data found next to this page. Run export.py first.</div>'"></script>
+</body>
+</html>
