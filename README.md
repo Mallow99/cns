@@ -1,5 +1,8 @@
 # CNS Engine | DM table
 
+> **Active Priority #1 ([ROADMAP.md](ROADMAP.md) · [CNS-NEXT.md](CNS-NEXT.md))**: **Domain Expansions** (cinematic unfolding + barrier domes, live 2.5D/3/4 visual terrain & lighting overrides, Domain Clashes, Sure-Hit effects, Technique Burnout, and Anti-Domain counters like *Simple Domain* / *Hollow Wicker Basket* / *Domain Amplification*), **Binding Vows** (self-imposed vows, mutual pacts, impromptu combat trades, and sacrifice vows), **Black Flash / RCT / Maximum Techniques**, and **Cloud DM Auth (`CNS_DM_TOKEN`)**.
+> Deployable to cloud via [Dockerfile](Dockerfile) / [render.yaml](render.yaml) (`npm start`, `npm test`).
+
 For Mallow’s finished Avery and Tower cutscenes, start with the [Breach 07 handoff](HANDOFF-BREACH-07.md). It includes the approved movies, a shot guide, rebuild instructions and a separate player feedback record. Keep new visual tests in separate files.
 
 Open [the table](http://127.0.0.1:4187/). After a restart, double-click **Start CNS.cmd** or run `node serve.mjs` from this folder with Node 24 or newer. The launcher uses the local Codex runtime if installed at the recorded path and otherwise uses Node on PATH. If it starts a new server, leave that window open and follow the printed address. Local play requires no package installation, account or key.

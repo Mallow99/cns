@@ -50,7 +50,62 @@ CNS_PLAYER_PORT=4188 CNS_PLAYER_ORIGIN=https://your-player-url.example npm start
 
 ---
 
-## 3. Master Expansion Backlog (For Base & Future AI Passes)
+## 3. PRIORITY #1 (FOREFRONT) — Domain Expansions, Binding Vows & Jujutsu Pinnacle Systems
+
+> **Immediate Goal for Cloud & Next AI Passes**: Make **Domain Expansions**, **Binding Vows**, and signature **Jujutsu Pinnacle Mechanics** first-class, visually breathtaking systems on the live `2.5D` / `Angle` / `3/4` tabletop, isolated `/play` player seats, and `arena/cinema/` cutscenes — paired with **P0 Cloud Security (`CNS_DM_TOKEN`)** so this can run safely on cloud hosting.
+
+### 1. Domain Expansions (Showpiece Visuals + Real Mechanics)
+Make Domain Expansions look genuinely unforgettable both in overhead/2.5D play and in Spatial Cinema cuts:
+
+- **Dramatic Domain Unfolding Sequence (2.5D + Spatial Cinema + Audio)**:
+  - **Barrier Expansion Wave**: Expanding pitch-black translucent sphere/dome rippling outward from the caster's tile (`domainShell`), swallowing the arena in darkness before snapping open to reveal the Domain's inner world.
+  - **Custom Skybox, Backdrop & Live Lighting Override**: Expanding a Domain dynamically swaps the 2.5D atmospheric backdrop, ambient studio glow, floor materials/patterns, wall veins/runes, and active color grading in `arena/render25d.mjs` & `arena/render.mjs` via smooth transition curves.
+  - **Floating Volumetric / Particle Atmosphere (`hq` tier)**: Glowing embers, falling ink petals, cracked glass shards, rising mist/ripples, orbiting shikigami glyphs, or electric arcs drifting across the Domain in real time.
+  - **Audio Swell (`arena/music.mjs`)**: Smoothly drops baseline exploration/combat loop into a deep resonant sub-bass choir / bell / tension ostinato whenever a Domain is active.
+- **Curated Domain Visual Presets** (ready for DM toggle or technique triggers):
+  1. **Kiln of Ashes** (*Phlogiston / Ash Monarch*) — Charred obsidian floor cracks with glowing molten lava seams, floating ember sparks, warm crimson horizon glow.
+  2. **Mire of Unending Pitch** (*Black Pitch / Marrow Weaver*) — Glossy liquid-black mirror floor, towering organic rib-arches around the perimeter, violet underglow.
+  3. **Court of the Storm Rail** (*Arc Static / Trench Sovereign*) — Flooded conductive steel deck, crackling cyan arcing pylons at room corners, stormy indigo sky.
+  4. **Silent Shrine of Tolling Brass** (*Bell Toll / Siren Bell*) — Pale tatami/temple stone encircled by hanging spectral bells that pulse outward ripples on every cast.
+  5. **Frostbound Pale Horizon** (*Cold Shroud / Gutter Wraith*) — Reflective ice-blue floor tiles, jagged translucent ice monoliths along the rim, drifting snow particles.
+  6. **Reliquary of Serrated Iron** (*Serrated Edge / Iron-Jaw*) — Darkened crimson stone embedded with angled rusted blades protruding cleanly along the boundary (`rotBox` diorama geometry).
+  7. **Custom DM Domain Staging**: Picker for Dome Color, Floor Theme/Vein Color, Backdrop Gradient, Particle Type (`embers | mist | sparks | blossoms | blades | ash`), and Ambient Effect Text.
+- **True Domain Rules & Counterplay Engine**:
+  - **Closed-Barrier vs Open-Barrier Domains**:
+    - *Closed*: Captures inside occupants into the manifested Domain space; renders the opaque black outer sphere (`r = N` squares) on the real map so allies outside can actually attack/breach the fragile outer shell!
+    - *Open*: Manifests a 3D central Shrine / Totem structure on the existing real-world floor plan (`distorted ground radius`) without closing walls.
+  - **Sure-Hit Guarantee & Status Overlay**: Technique moves tagged `sureHit` bypass standard AC checks when targeting unprotected occupants inside the active Domain (visibly marked with a crisp HUD banner + glowing target reticle on `/play`).
+  - **Domain Clash**: When two Domains overlap cleanly, display a **Clash Tension Bar** (Refinement/CE duel per turn) that visually splits the 2.5D floor into warring halves along a jagged seam until one collapses.
+  - **Technique Burnout**: Dropping or shattering a Domain automatically applies **CT Burnout** (`burnout` turn countdown badge on HUD/Me tab) until recovered or reset by RCT.
+- **Anti-Domain Counters (Toggleable Auras)**:
+  - *Simple Domain*, *Hollow Wicker Basket*, *Falling Blossom Emotion*, and *Domain Amplification*: Rendered as distinct spinning/pulsing geometric rune rings (`2.5D` + `3/4`) under the caster's feet on the board and suspending Sure-Hit targeting while maintained/unbroken.
+
+---
+
+### 2. Binding Vows (First-Class Rules, Terms & Dramatic Staging)
+Make Binding Vows easy to declare, track, enforce, and visualize across DM (`#panel`) and Player (`/play`) screens without burying terms in plain chat logs:
+
+- **Structured Binding Vow Manager (DM `#panel` + Player `/play` `Me` tab)**:
+  - **Self-Imposed Vows**:
+    - *Reveal One's Hand* (publicly reveals the sorcerer's granted Technique card/moves to enemies in exchange for an editable CE/damage output boost).
+    - *Overtime / Conditional Limiters* (e.g., lowered output before condition X, amplified output afterward; range/target trade-offs).
+    - *Sacred / All-In Sacrifice Vows* (triggers CNS's **Major Event** hold + fullscreen cinematic pipeline automatically with exact CE drain & aftermath state!).
+  - **Mutual Pacts**: Two-character agreement stored on session state (`parties`, `terms`, `active`, `broken`), visible only to bound parties + DM; breaking terms triggers DM-adjudicated backlash condition.
+  - **Impromptu Mid-Combat Vows**: Quick button inside `Act` / DM `Rule…` to propose an instant trade (e.g., sacrifice movement/defense or permanently lose an item/guard to amplify one critical strike or shield an ally), complete with undo history and dramatic on-board toast/flash.
+- **On-Board Vow Aura & Auditable Ledger**: Glowing gold/crimson vow seal indicator on affected character sheets and an active Vows summary list inside `/play`'s `Me` tab (private vows strictly filtered per seat).
+
+---
+
+### 3. Signature Pinnacle Mechanics & Cloud Prep (P0 Immediate)
+- **Black Flash Streak / Awakening (`120%` Zone)**: Track consecutive Black Flash state (`blackFlashCount` / `zone`), subtle sparkling crimson-gold lightning crackles around the Pocket sprite on the `2.5D` board, and temporary output surge.
+- **Reverse Cursed Technique (RCT) Aura & Burnout Reset**: Clean emerald/white healing pulse particles on `2.5D` / `3/4` when healing self/others (`output`) or scorching away CT Burnout at high cost.
+- **P0 — Cloud Hosting Safety (`CNS_DM_TOKEN` + Export/Import)**:
+  - Passcode gate protecting DM routes (`/`, `/api/table/*`, `/api/knowledge`, `/api/ruling`, `/api/codex`, `/content/curses.mjs`) whenever `CNS_DM_TOKEN` is set in env vars so Render/Railway cloud deployments stay safe for public player URLs.
+  - 1-click **Export Campaign `.json` / Import Campaign `.json`** in `#sessions` + **Copy Invite Link** button in `#invite`.
+
+---
+
+## 4. Content & Engine Expansion Backlog
 
 ### A. Big Curse Bestiary Backlog (+22 Curses, Grade 4 → Top Special)
 Expand `content/curses.mjs` and pair larger bosses with `2×2` / `3×3` live footprint support:
@@ -140,29 +195,22 @@ Expand `arena/locations.mjs` (`settings`, custom generators, exterior streets, &
 
 ---
 
-### D. Core Engine, Cloud & Session Feature Backlog (Priority Order)
+### D. Remaining Engine & Visual Backlog (P1–P3)
 
-1. **P0 — Cloud DM Passcode Gate (`CNS_DM_TOKEN`)**:
-   - Protect `/`, `/api/table/*`, `/api/knowledge`, `/api/ruling`, `/api/codex`, and `/content/curses.mjs` behind a simple cookie/token prompt when `CNS_DM_TOKEN` is set (mandatory before sharing a public cloud URL directly to players).
-2. **P0 — JSON Campaign Export / Import & Quick Invite Copy**:
-   - In `#sessions` modal: add **Export Campaign `.json`** & **Import Campaign `.json`** so Mallow can back up any Render/cloud session onto his laptop in 1 click even without a paid disk.
-   - Add one-click **Copy Invite Link** + inline QR modal inside `#invite`.
-3. **P1 — Multi-Square (`2×2` / `3×3`) Large Curses in Live Combat & 2.5D**:
+1. **P1 — Multi-Square (`2×2` / `3×3`) Large Curses in Live Combat & 2.5D**:
    - Currently multi-square curses (`2×2`, `3×3`) only appear in `style-test.mjs`. Promote `size: 1 | 2 | 3` onto live actors across `court.mjs` (passability & multi-cell occupancy), `fight.mjs` (adjacency / reach / AoE), `render25d.mjs` (centered multi-tile sprite scaling + multi-tile shadows/auras), and `seats.mjs`.
-4. **P1 — Multi-Floor Building Navigation (Working Stairs)**:
+2. **P1 — Multi-Floor Building Navigation (Working Stairs)**:
    - Linking ground floor ↔ 2nd floor ↔ basement (`stairs` tiles automatically offer a 1-click transition prompt to connected sibling floors in the same building).
-5. **P1 — Player Event & Narration Feed in Laptop Drawer**:
-   - Populate the empty lower space of the laptop right drawer (`#sheet`) with a clean player-safe event log (movement rulings, dice results, door openings, DM narration highlights — strictly filtered through `seatScene` privacy).
-6. **P2 — Bespoke 3D/Pixel Curse Sprites & Cinema Meshes**:
+3. **P1 — Player Event & Narration Feed in Laptop Drawer**:
+   - Populate the empty lower space of the laptop right drawer (`#sheet`) with a clean player-safe event log (movement rulings, dice results, Domain/Vow triggers, door openings, DM narration highlights — strictly filtered through `seatScene` privacy).
+4. **P2 — Bespoke 3D/Pixel Curse Sprites & Cinema Meshes**:
    - Expand `arena/actors.mjs` (`platformArt`) and `arena/cinema/spatial.mjs` so different bestiary archetypes (winged flyhead, multi-headed bell, armored golem, serpentine wyrm) look visibly distinct instead of sharing 4 base beast silhouettes.
-7. **P2 — Domain Expansion Mode (DM Toggle)**:
-   - A theatrical floor override: animated domain barrier skybox, swirling ambient particles in High Quality, synchronized soundtrack swell in `arena/music.mjs`, and custom floor palette/rules modifier.
-8. **P3 — Automated Encounter Generator & Read-Only Notion Sheet Importer**:
+5. **P3 — Automated Encounter Generator & Read-Only Notion Sheet Importer**:
    - Button in DM Build panel: *"Populate venue encounters"* picking balanced curses from `content/curses.mjs` matching `map.setting` and party grade, plus optional read-only Notion parser for importing campaign PCs cleanly.
 
 ---
 
-## 4. AI Builder & Handoff Protocol
+## 5. AI Builder & Handoff Protocol
 
 When another model picks this repo up from GitHub:
 
