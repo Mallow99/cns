@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>CNS · One turn at the table</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1040px;padding:4vw;background:#f8f4e9;color:#162637;font:17px/1.53 system-ui}
+h1{font:normal clamp(32px,5vw,58px)/1.08 Georgia;margin:14px 0}
+small,h2{color:#116258;font:bold 14px/1.5 monospace;letter-spacing:.07em}
+main{display:grid;grid-template-columns:1fr 1fr;gap:1.6rem;border-top:2px solid;padding-top:1rem}
+section{min-width:0}label{display:block;font-weight:600;margin-top:12px}
+textarea{font:15px/1.5 monospace;width:100%;padding:12px;color:inherit;background:#fffdf7;border:1px solid #809289;resize:vertical}
+button{font:inherit;font-weight:bold;color:white;background:#0c5f54;border:none;padding:10px 16px;cursor:pointer;margin:10px 6px 0 0}
+button:disabled{background:#60716d;cursor:default}button+button{background:transparent;color:#164d4c;text-decoration:underline}
+p{max-width:74ch}summary{cursor:pointer;color:#116258}details{margin:15px 0}
+@media(max-width:700px){main{grid-template-columns:100%}}
+</style>
+<small>CNS &nbsp; / &nbsp; FIELD NOTES &nbsp; &nbsp; 01</small>
+<h1>One turn at the table</h1>
+<p>How did the table decide what happened? Paraphrase a short public-in-game exchange with permission. Leave out private messages, real names, hidden rulings and unrelated chat. This file works offline and sends nothing.</p>
+<details><summary>See an invented example</summary>
+<p>Player A reaches for a book. Player B interrupts before the throw. The DM asks for a roll. A reports 12. The DM allows the throw and leaves two books on the shelf. B saw the throw. Someone in the corridor only heard the crash.</p>
+</details>
+<main>
+<section><h2>01 &nbsp; / &nbsp; CAPTURE</h2>
+<label for="raw">What was said, in order?</label>
+<textarea id="raw" rows="9" autocomplete="off" spellcheck="false" placeholder="Declaration, interruption, roll, ruling, change to the scene. Include any awkward pause."></textarea>
+<label for="names">Optional names to replace, one per line</label>
+<textarea id="names" rows="3" autocomplete="off" spellcheck="false" placeholder="Display name = Player A&#10;Another name = DM"></textarea>
+<button id="make">Prepare draft</button><button id="clear">Clear all</button>
+<p>Preparing again replaces your draft. Matching uses literal text and ignores case. Check short names inside other words.</p>
+</section>
+<section><h2>02 &nbsp; / &nbsp; REVIEW</h2>
+<label for="draft">Edit the text that will be saved</label>
+<textarea id="draft" rows="12" autocomplete="off" spellcheck="false" placeholder="Only this box goes into the file."></textarea>
+<p>Common mentions, links, long IDs and emails are filtered on preparation. Check for names, quoted replies, secrets and identifying details the filter missed.</p>
+<label><input type="checkbox" id="review"> I reviewed this version for sharing.</label>
+<button id="save" disabled>Save text locally</button>
+</section>
+</main>
+<script>
+const el=id=>document.getElementById(id)
+const raw=el('raw'), names=el('names'), draft=el('draft'), review=el('review'), save=el('save')
+function update(){save.disabled=!review.checked||!draft.value.trim()}
+function changed(){review.checked=false;update()}
+review.onchange=update
+draft.oninput=changed
+function redact(s){
+ return s.replace(/<(?:@(?:!|&)?|#|a?:[^:>]+:)\d+>/g,'[mention]')
+ .replace(/(?:https?:\/\/|www\.|discord\.gg\/|discord(?:app)?\.com\/invite\/)\S+/gi,'[link]')
+ .replace(/[^\s@]+@[^\s@]+\.[^\s@]+/gu,'[email]')
+ .replace(/@[\p{L}\p{N}_.-]+/gu,'[mention]').replace(/\d{15,}/g,'[id]')
+}
+el('make').onclick=()=>{
+ const map=new Map()
+ for(const line of names.value.split('\n')){
+  const [name,alias]=line.split('=').map(x=>x.trim())
+  if(name)map.set(name.toLowerCase(),alias||'Player '+(map.size+1))
+ }
+ const keys=Array.from(map.keys()).sort((a,b)=>b.length-a.length).map(k=>k.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))
+ const input=raw.value
+ draft.value=redact(keys.length?input.replace(new RegExp(keys.join('|'),'gi'),s=>map.get(s.toLowerCase())||'[player]'):input)
+ changed(); draft.focus()
+}
+el('clear').onclick=()=>{raw.value=names.value=draft.value='';changed();raw.focus()}
+save.onclick=()=>{
+ const a=document.createElement('a')
+ a.href=URL.createObjectURL(new Blob([draft.value],{type:'text/plain;charset=utf-8'}))
+ a.download='table-turn.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+changed()
+</script>
+</html>

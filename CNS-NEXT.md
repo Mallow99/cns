@@ -1,5 +1,7 @@
 # Continue CNS • 15 December 2026
 
+**New pickup, 19 December 2026** · [Start with the functional handoff](HANDOFF.md). The entries below are historical. Keep ongoing local work intact.
+
 Mallow asked for “one of them [to] work on it” and “when the rolling limit comes around, you can tell what they did”. One builder at a time. Claude Code, Neon and returning Codex all use this same live folder. No parallel assignments. Continue in the real source. The old named drafts under builders are throwaway comparison fixtures.
 
 Read AGENTS.md and pages 2–3 of CNS-HANDOFF/CNS-Medium.pdf first. Then read the latest entry at the bottom here. The [approved plan](local/builders/approved-plan.md) is saved locally for builders without ChatGPT access. Mallow’s later decisions take priority. CNS-ARCHITECTURE-CHECKPOINT.md predates the split floor and cinematic work. Leave existing uncommitted changes intact. Do not reset, clean, bulk stage or replace this tree with the handoff snapshot.
